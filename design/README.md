@@ -5,4 +5,5 @@ All brand marks, architecture diagrams, and source design files in this director
 ## Assets
 
 - `superhypersource-mark.svg` — Primary organization geometric terminal/MCP mark (SVG source).
+- `portal-preview.png` — Stitch-generated organization portal & suite showcase UI preview.
 - Future `.penpot` source files for org banners and component kits will live alongside SVG exports here.

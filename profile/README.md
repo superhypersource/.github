@@ -9,7 +9,7 @@
 
 Built in public & co-architected with Gemini, powered by `opencode` + **REA** + **Craft Anything** clean-room methodology.
 
-[Manifesto](../MANIFESTO.md) · [Flagship: `super-cli`](https://github.com/superhypersource/super-cli) · [Open Design](../design/README.md)
+[Manifesto](../MANIFESTO.md) · [RepoStitch](https://superhypersource.github.io/repostitch/) · [hypergit](https://superhypersource.github.io/hypergit/) · [`super-cli`](https://superhypersource.github.io/super-cli/) · [Open Design](../design/README.md)
 
 </div>
 
@@ -39,12 +39,18 @@ Every repository in `superhypersource` adheres to our [Manifesto](../MANIFESTO.m
 
 ---
 
-## Repositories
+## Repositories & Live Web Surfaces
 
-| Repository | Description | Status |
-| :--- | :--- | :--- |
-| [`super-cli`](https://github.com/superhypersource/super-cli) | Flagship modular TypeScript CLI + MCP server (Phase 2 Rust native bridge ready) | Phase 1 Active |
-| [`.github`](https://github.com/superhypersource/.github) | Organization profile, Super & Hyper Manifesto, and brand design sources | Active |
+| Repository | Description | Live Web | License |
+| :--- | :--- | :--- | :--- |
+| [`repostitch`](https://github.com/superhypersource/repostitch) | Browser IDE & WebContainer studio that stitches open-source repos into one live frontend | [Live Studio](https://superhypersource.github.io/repostitch/) | MIT |
+| [`hypergit`](https://github.com/superhypersource/hypergit) | Clean-room obsidian Git workbench, TUI mirror, CLI, stdio MCP server & Phase 2 Rust core | [Live Workbench](https://superhypersource.github.io/hypergit/) | AGPL-3.0 |
+| [`super-cli`](https://github.com/superhypersource/super-cli) | Flagship modular TypeScript CLI + stdio MCP server + Mission Control Web UI | [Mission Control](https://superhypersource.github.io/super-cli/) | MIT |
+| [`.github`](https://github.com/superhypersource/.github) | Organization profile, Super & Hyper Manifesto, and brand design sources | — | MIT / CC-BY-SA 4.0 |
+
+<div align="center">
+  <img src="../design/portal-preview.png" alt="superhypersource — Open-Source Developer Suite Stitch Preview" width="880" />
+</div>
 
 ---
 

@@ -66,14 +66,17 @@ jobs:
           AUDIT_LEVEL: ${{ inputs.npm-audit-level }}
         run: npm audit --audit-level="$AUDIT_LEVEL"
 
-      - name: Checkout super-cli for Manifesto gates
+      - name: Clone super-cli for Manifesto gates
         if: inputs.run-manifesto-check
-        uses: actions/checkout@v4
-        with:
-          repository: superhypersource/super-cli
-          ref: ${{ inputs.super-cli-ref }}
-          path: tools/super-cli
-          persist-credentials: false
+        env:
+          SUPER_CLI_REF: ${{ inputs.super-cli-ref }}
+        run: |
+          set -euo pipefail
+          rm -rf tools/super-cli
+          git init tools/super-cli
+          git -C tools/super-cli remote add origin https://github.com/superhypersource/super-cli.git
+          git -C tools/super-cli fetch --depth 1 origin "$SUPER_CLI_REF"
+          git -C tools/super-cli checkout --detach FETCH_HEAD
 
       - name: Run Manifesto doctor gate
         if: inputs.run-manifesto-check
@@ -83,14 +86,17 @@ jobs:
         if: inputs.run-manifesto-check
         run: node tools/super-cli/src/cli.ts scan --path repo
 
-      - name: Checkout hypergit for entropy secret gate
+      - name: Clone hypergit for entropy secret gate
         if: inputs.run-secret-check
-        uses: actions/checkout@v4
-        with:
-          repository: superhypersource/hypergit
-          ref: ${{ inputs.hypergit-ref }}
-          path: tools/hypergit
-          persist-credentials: false
+        env:
+          HYPERGIT_REF: ${{ inputs.hypergit-ref }}
+        run: |
+          set -euo pipefail
+          rm -rf tools/hypergit
+          git init tools/hypergit
+          git -C tools/hypergit remote add origin https://github.com/superhypersource/hypergit.git
+          git -C tools/hypergit fetch --depth 1 origin "$HYPERGIT_REF"
+          git -C tools/hypergit checkout --detach FETCH_HEAD
 
       - name: Build hypergit CLI
         if: inputs.run-secret-check

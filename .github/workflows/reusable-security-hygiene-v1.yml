@@ -1,0 +1,113 @@
+name: Reusable Security Hygiene (v1)
+
+on:
+  workflow_call:
+    inputs:
+      node-version:
+        description: 'Node.js version to run Manifesto and secret gates'
+        required: false
+        type: string
+        default: '22'
+      run-npm-audit:
+        description: 'Run npm audit against package-lock.json'
+        required: false
+        type: boolean
+        default: true
+      npm-audit-level:
+        description: 'Minimum npm audit severity threshold that fails the job'
+        required: false
+        type: string
+        default: 'high'
+      run-manifesto-check:
+        description: 'Run super doctor and super scan Manifesto compliance gates'
+        required: false
+        type: boolean
+        default: true
+      run-secret-check:
+        description: 'Run hypergit secret-check entropy and pattern gate'
+        required: false
+        type: boolean
+        default: true
+      super-cli-ref:
+        description: 'Git ref of superhypersource/super-cli to run Manifesto gates'
+        required: false
+        type: string
+        default: 'main'
+      hypergit-ref:
+        description: 'Git ref of superhypersource/hypergit to run secret-check'
+        required: false
+        type: string
+        default: 'main'
+
+permissions:
+  contents: read
+
+jobs:
+  security-hygiene:
+    name: Security & Manifesto Hygiene
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout target repository
+        uses: actions/checkout@v4
+        with:
+          path: repo
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node-version }}
+
+      - name: Run npm audit
+        if: inputs.run-npm-audit
+        working-directory: repo
+        env:
+          AUDIT_LEVEL: ${{ inputs.npm-audit-level }}
+        run: npm audit --audit-level="$AUDIT_LEVEL"
+
+      - name: Checkout super-cli for Manifesto gates
+        if: inputs.run-manifesto-check
+        uses: actions/checkout@v4
+        with:
+          repository: superhypersource/super-cli
+          ref: ${{ inputs.super-cli-ref }}
+          path: tools/super-cli
+          persist-credentials: false
+
+      - name: Run Manifesto doctor gate
+        if: inputs.run-manifesto-check
+        run: node tools/super-cli/src/cli.ts doctor --path repo
+
+      - name: Run Manifesto workspace secret scan
+        if: inputs.run-manifesto-check
+        run: node tools/super-cli/src/cli.ts scan --path repo
+
+      - name: Checkout hypergit for entropy secret gate
+        if: inputs.run-secret-check
+        uses: actions/checkout@v4
+        with:
+          repository: superhypersource/hypergit
+          ref: ${{ inputs.hypergit-ref }}
+          path: tools/hypergit
+          persist-credentials: false
+
+      - name: Build hypergit CLI
+        if: inputs.run-secret-check
+        working-directory: tools/hypergit
+        run: |
+          npm ci --ignore-scripts
+          npm run build:cli
+
+      - name: Run hypergit secret-check gate
+        if: inputs.run-secret-check
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$PR_BASE_SHA" ]; then
+            node tools/hypergit/dist-cli/cli/hypergit.js secret-check --repo repo --base "$PR_BASE_SHA" --head HEAD
+          else
+            node tools/hypergit/dist-cli/cli/hypergit.js secret-check --repo repo
+          fi

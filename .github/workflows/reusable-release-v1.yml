@@ -1,0 +1,140 @@
+name: Reusable Tag Release (v1)
+
+on:
+  workflow_call:
+    inputs:
+      node-version:
+        description: 'Node.js version to build and package the release'
+        required: false
+        type: string
+        default: '22'
+      install-command:
+        description: 'Command to install dependencies (empty to skip)'
+        required: false
+        type: string
+        default: 'npm ci'
+      cache-npm:
+        description: 'Enable npm cache in actions/setup-node'
+        required: false
+        type: boolean
+        default: true
+      test-command:
+        description: 'Command to run tests before releasing (empty to skip)'
+        required: false
+        type: string
+        default: 'npm test'
+      build-command:
+        description: 'Command to run build before packaging (empty to skip)'
+        required: false
+        type: string
+        default: ''
+      package-tarball:
+        description: 'Pack a release tarball via npm pack'
+        required: false
+        type: boolean
+        default: true
+      extra-artifact-paths:
+        description: 'Optional newline-separated extra artifact paths to copy into release-artifacts/'
+        required: false
+        type: string
+        default: ''
+      generate-provenance:
+        description: 'Generate SLSA build provenance attestations for release artifacts'
+        required: false
+        type: boolean
+        default: true
+      draft:
+        description: 'Publish the GitHub Release as a draft'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Build, Attest & Publish GitHub Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node-version }}
+          cache: ${{ inputs.cache-npm && 'npm' || '' }}
+
+      - name: Install dependencies
+        if: inputs.install-command != ''
+        env:
+          RUN_CMD: ${{ inputs.install-command }}
+        run: bash -euo pipefail -c "$RUN_CMD"
+
+      - name: Run tests
+        if: inputs.test-command != ''
+        env:
+          RUN_CMD: ${{ inputs.test-command }}
+        run: bash -euo pipefail -c "$RUN_CMD"
+
+      - name: Run build
+        if: inputs.build-command != ''
+        env:
+          RUN_CMD: ${{ inputs.build-command }}
+        run: bash -euo pipefail -c "$RUN_CMD"
+
+      - name: Assemble release artifacts and SHA-256 checksums
+        env:
+          PACKAGE_TARBALL: ${{ inputs.package-tarball }}
+          EXTRA_PATHS: ${{ inputs.extra-artifact-paths }}
+        run: |
+          set -euo pipefail
+          rm -rf release-artifacts
+          mkdir -p release-artifacts
+
+          if [ "$PACKAGE_TARBALL" = "true" ]; then
+            npm pack --pack-destination release-artifacts
+          fi
+
+          if [ -n "$EXTRA_PATHS" ]; then
+            while IFS= read -r artifact_path; do
+              [ -z "$artifact_path" ] && continue
+              cp -R "$artifact_path" release-artifacts/
+            done <<< "$EXTRA_PATHS"
+          fi
+
+          if [ -z "$(ls -A release-artifacts)" ]; then
+            echo "No release artifacts were produced." >&2
+            exit 1
+          fi
+
+          (
+            cd release-artifacts
+            find . -maxdepth 1 -type f ! -name 'SHA256SUMS.txt' -printf '%P\n' | sort | xargs -r sha256sum > SHA256SUMS.txt
+          )
+          cat release-artifacts/SHA256SUMS.txt
+
+      - name: Generate SLSA build provenance attestation
+        if: inputs.generate-provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: 'release-artifacts/*'
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ github.ref_name }}
+          IS_DRAFT: ${{ inputs.draft }}
+        run: |
+          set -euo pipefail
+          args=(release create "$TAG_NAME" release-artifacts/* --title "$TAG_NAME" --generate-notes --verify-tag)
+          if [ "$IS_DRAFT" = "true" ]; then
+            args+=(--draft)
+          fi
+          gh "${args[@]}"

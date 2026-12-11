@@ -1,0 +1,68 @@
+name: Reusable Conflict Triage
+
+on:
+  workflow_call:
+    inputs:
+      base-branch:
+        description: 'Base branch to simulate merges against'
+        required: false
+        type: string
+        default: 'main'
+      test-command:
+        description: 'Repository test command shown in remediation instructions'
+        required: false
+        type: string
+        default: 'npm test'
+      max-open-prs:
+        description: 'Maximum number of open pull requests to evaluate'
+        required: false
+        type: number
+        default: 50
+      script-ref:
+        description: 'Ref of superhypersource/.github to load conflict-triage.mjs from'
+        required: false
+        type: string
+        default: 'main'
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+jobs:
+  conflict-triage:
+    name: Conflict Triage
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+
+    steps:
+      - name: Checkout conflict-triage script (read-only tooling, no PR code checkout)
+        uses: actions/checkout@v4
+        with:
+          repository: superhypersource/.github
+          ref: ${{ inputs.script-ref }}
+          path: _conflict-triage
+          sparse-checkout: |
+            scripts/conflict-triage.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run read-only git merge-tree conflict triage
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number || '' }}
+          BASE_BRANCH: ${{ inputs.base-branch }}
+          TEST_COMMAND: ${{ inputs.test-command }}
+          MAX_OPEN_PRS: ${{ inputs.max-open-prs }}
+        run: node _conflict-triage/scripts/conflict-triage.mjs

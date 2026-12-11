@@ -1,0 +1,20 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  security-hygiene:
+    uses: ./.github/workflows/reusable-security-hygiene-v1.yml
+    with:
+      run-npm-audit: false

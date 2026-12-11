@@ -46,7 +46,7 @@ Every repository in `superhypersource` adheres to our [Manifesto](../MANIFESTO.m
 | [`repostitch`](https://github.com/superhypersource/repostitch) | Browser IDE & WebContainer studio that stitches open-source repos into one live frontend | [Live Studio](https://superhypersource.github.io/repostitch/) | MIT |
 | [`hypergit`](https://github.com/superhypersource/hypergit) | Clean-room obsidian Git workbench, TUI mirror, CLI, stdio MCP server & Phase 2 Rust core | [Live Workbench](https://superhypersource.github.io/hypergit/) | AGPL-3.0 |
 | [`super-cli`](https://github.com/superhypersource/super-cli) | Flagship modular TypeScript CLI + stdio MCP server + Mission Control Web UI | [Mission Control](https://superhypersource.github.io/super-cli/) | MIT |
-| [`devstack-box`](https://github.com/superhypersource/devstack-box) | Modular Docker, DevContainer, Idea-to-Stack, Business Packs &amp; MCP container studio | — | MIT |
+| [`devstack-box`](https://github.com/superhypersource/devstack-box) | Modular Docker, DevContainer, Idea-to-Stack, Business Packs &amp; MCP container studio | [Live Studio](https://superhypersource.github.io/devstack-box/) | MIT |
 | [`.github`](https://github.com/superhypersource/.github) | Organization profile, Super & Hyper Manifesto, and brand design sources | — | MIT / CC-BY-SA 4.0 |
 
 <div align="center">

@@ -80,11 +80,11 @@ jobs:
 
       - name: Run Manifesto doctor gate
         if: inputs.run-manifesto-check
-        run: node tools/super-cli/src/cli.ts doctor --path repo
+        run: node tools/super-cli/src/cli.ts doctor --path "$GITHUB_WORKSPACE/repo"
 
       - name: Run Manifesto workspace secret scan
         if: inputs.run-manifesto-check
-        run: node tools/super-cli/src/cli.ts scan --path repo
+        run: node tools/super-cli/src/cli.ts scan --path "$GITHUB_WORKSPACE/repo"
 
       - name: Clone hypergit for entropy secret gate
         if: inputs.run-secret-check
@@ -113,7 +113,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$PR_BASE_SHA" ]; then
-            node tools/hypergit/dist-cli/cli/hypergit.js secret-check --repo repo --base "$PR_BASE_SHA" --head HEAD
+            node tools/hypergit/dist-cli/cli/hypergit.js secret-check --repo "$GITHUB_WORKSPACE/repo" --base "$PR_BASE_SHA" --head HEAD
           else
-            node tools/hypergit/dist-cli/cli/hypergit.js secret-check --repo repo
+            node tools/hypergit/dist-cli/cli/hypergit.js secret-check --repo "$GITHUB_WORKSPACE/repo"
           fi

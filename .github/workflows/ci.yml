@@ -33,6 +33,12 @@ jobs:
       - name: Run unit and integration tests
         run: node --test tests/*.test.mjs
 
+      - name: Check design token artifacts match design/tokens.dtcg.json
+        run: node scripts/build-tokens.mjs --check
+
+      - name: Run design token compiler tests
+        run: node --test scripts/build-tokens.test.mjs
+
       - name: Validate Merge Queue ruleset manifest (dry-run)
         run: node scripts/configure-merge-queue.mjs --dry-run
 

@@ -1,0 +1,408 @@
+{
+  "$schema": "https://tr.designtokens.org/format/",
+  "$description": "Canonical W3C DTCG design token specification for the superhypersource organization obsidian dark-mode design system.",
+  "$extensions": {
+    "org.superhypersource.meta": {
+      "name": "@superhypersource/tokens",
+      "version": "1.0.0",
+      "prefix": "shs",
+      "sourceLicense": "CC-BY-SA-4.0",
+      "artifactLicense": "MIT"
+    },
+    "org.superhypersource.products": {
+      "repostitch": {
+        "name": "RepoStitch",
+        "accent": {
+          "primary": "#8B5CF6",
+          "onPrimary": "#09090B",
+          "primarySoft": "#23005C",
+          "onPrimarySoft": "#E9DDFF",
+          "secondary": "#06B6D4",
+          "onSecondary": "#09090B",
+          "secondarySoft": "#003640",
+          "onSecondarySoft": "#ACEDFF",
+          "focus": "#8B5CF6"
+        }
+      },
+      "hypergit": {
+        "name": "HyperGit",
+        "accent": {
+          "primary": "#22d3ee",
+          "onPrimary": "#09090B",
+          "primarySoft": "rgba(34, 211, 238, 0.13)",
+          "onPrimarySoft": "#cffafe",
+          "secondary": "#a78bfa",
+          "onSecondary": "#09090B",
+          "secondarySoft": "rgba(167, 139, 250, 0.13)",
+          "onSecondarySoft": "#ede9fe",
+          "focus": "#22d3ee"
+        }
+      },
+      "super-cli": {
+        "name": "Super CLI",
+        "accent": {
+          "primary": "#10b981",
+          "onPrimary": "#09090B",
+          "primarySoft": "rgba(16, 185, 129, 0.12)",
+          "onPrimarySoft": "#d1fae5",
+          "secondary": "#22d3ee",
+          "onSecondary": "#09090B",
+          "secondarySoft": "rgba(34, 211, 238, 0.12)",
+          "onSecondarySoft": "#cffafe",
+          "focus": "#10b981"
+        }
+      },
+      "devstack-box": {
+        "name": "DevStack Box",
+        "accent": {
+          "primary": "#38BDF8",
+          "onPrimary": "#09090B",
+          "primarySoft": "rgba(56, 189, 248, 0.16)",
+          "onPrimarySoft": "#e0f2fe",
+          "secondary": "#8B5CF6",
+          "onSecondary": "#09090B",
+          "secondarySoft": "rgba(139, 92, 246, 0.16)",
+          "onSecondarySoft": "#ede9fe",
+          "focus": "#38BDF8"
+        }
+      }
+    }
+  },
+  "color": {
+    "$type": "color",
+    "surface": {
+      "void": {
+        "$value": "#09090B",
+        "$description": "Deepest obsidian canvas background"
+      },
+      "base": {
+        "$value": "#0F0F12",
+        "$description": "Primary application pane background"
+      },
+      "muted": {
+        "$value": "#121215",
+        "$description": "Subtle recessed surface for inputs and wells"
+      },
+      "card": {
+        "$value": "#18181B",
+        "$description": "Standard obsidian card and panel surface"
+      },
+      "elevated": {
+        "$value": "#202026",
+        "$description": "Elevated interactive surface for controls, popovers, and hover states"
+      },
+      "overlay": {
+        "$value": "rgba(9, 9, 11, 0.86)",
+        "$description": "Translucent modal and backdrop overlay"
+      },
+      "glass": {
+        "$value": "rgba(24, 24, 27, 0.85)",
+        "$description": "Frosted glass panel surface"
+      }
+    },
+    "text": {
+      "primary": {
+        "$value": "#FAFAFA",
+        "$description": "High-contrast primary foreground text on obsidian surfaces"
+      },
+      "onSurface": {
+        "$value": "#F4F4F5",
+        "$description": "Primary foreground text on card surfaces"
+      },
+      "secondary": {
+        "$value": "#A1A1AA",
+        "$description": "Secondary supporting text and labels"
+      },
+      "muted": {
+        "$value": "#71717A",
+        "$description": "Muted metadata and helper copy"
+      },
+      "dim": {
+        "$value": "#52525B",
+        "$description": "Low-emphasis disabled or placeholder text"
+      },
+      "inverse": {
+        "$value": "#09090B",
+        "$description": "Dark text rendered on bright accent fills"
+      }
+    },
+    "border": {
+      "subtle": {
+        "$value": "#27272A",
+        "$description": "Hairline 1px obsidian divider and card border"
+      },
+      "default": {
+        "$value": "#27272A",
+        "$description": "Default structural border"
+      },
+      "strong": {
+        "$value": "#3F3F46",
+        "$description": "Emphasized border for interactive controls and hover states"
+      }
+    },
+    "accent": {
+      "primary": {
+        "$value": "#8B5CF6",
+        "$description": "Default organization primary accent (overridden per product)"
+      },
+      "onPrimary": {
+        "$value": "#09090B",
+        "$description": "Foreground text on primary accent"
+      },
+      "primarySoft": {
+        "$value": "#23005C",
+        "$description": "Soft tinted background for primary active states"
+      },
+      "onPrimarySoft": {
+        "$value": "#E9DDFF",
+        "$description": "Foreground text on soft primary surface"
+      },
+      "secondary": {
+        "$value": "#06B6D4",
+        "$description": "Default secondary accent (overridden per product)"
+      },
+      "onSecondary": {
+        "$value": "#09090B",
+        "$description": "Foreground text on secondary accent"
+      },
+      "secondarySoft": {
+        "$value": "#003640",
+        "$description": "Soft tinted background for secondary active states"
+      },
+      "onSecondarySoft": {
+        "$value": "#ACEDFF",
+        "$description": "Foreground text on soft secondary surface"
+      },
+      "focus": {
+        "$value": "{color.accent.primary}",
+        "$description": "Focus ring and active border highlight"
+      }
+    },
+    "status": {
+      "success": {
+        "$value": "#22C55E",
+        "$description": "Positive status, passing checks, healthy state"
+      },
+      "onSuccess": {
+        "$value": "#09090B",
+        "$description": "Foreground text on success fill"
+      },
+      "successSoft": {
+        "$value": "rgba(34, 197, 94, 0.12)",
+        "$description": "Subtle tinted background for success banners and badges"
+      },
+      "warning": {
+        "$value": "#F59E0B",
+        "$description": "Warning status, caution indicators, star badges"
+      },
+      "onWarning": {
+        "$value": "#09090B",
+        "$description": "Foreground text on warning fill"
+      },
+      "warningSoft": {
+        "$value": "rgba(245, 158, 11, 0.12)",
+        "$description": "Subtle tinted background for warning banners"
+      },
+      "error": {
+        "$value": "#EF4444",
+        "$description": "Error, destructive, and alert status"
+      },
+      "onError": {
+        "$value": "#1C1C1C",
+        "$description": "Foreground text on error fill"
+      },
+      "errorSoft": {
+        "$value": "rgba(239, 68, 68, 0.12)",
+        "$description": "Subtle tinted background for error alerts"
+      },
+      "info": {
+        "$value": "#06B6D4",
+        "$description": "Informational status and telemetry highlights"
+      },
+      "infoSoft": {
+        "$value": "rgba(6, 182, 212, 0.12)",
+        "$description": "Subtle tinted background for informational callouts"
+      }
+    }
+  },
+  "spacing": {
+    "$type": "dimension",
+    "xs": {
+      "$value": "4px",
+      "$description": "Compact chip and badge interior spacing"
+    },
+    "sm": {
+      "$value": "8px",
+      "$description": "Base 8px grid unit"
+    },
+    "md": {
+      "$value": "16px",
+      "$description": "Standard panel and control gutter"
+    },
+    "lg": {
+      "$value": "24px",
+      "$description": "Large section and page margin spacing"
+    },
+    "xl": {
+      "$value": "32px",
+      "$description": "Extra-large layout gutter"
+    },
+    "section": {
+      "$value": "64px",
+      "$description": "Vertical rhythm between top-level sections"
+    },
+    "pageMargin": {
+      "$value": "24px",
+      "$description": "Horizontal page container margin"
+    }
+  },
+  "radius": {
+    "$type": "dimension",
+    "xs": {
+      "$value": "3px",
+      "$description": "Extra-small radius for dense code badges and SHA pills"
+    },
+    "sm": {
+      "$value": "6px",
+      "$description": "Small radius for badges, compact chips, and inputs"
+    },
+    "default": {
+      "$value": "8px",
+      "$description": "Default radius for buttons and standard cards"
+    },
+    "md": {
+      "$value": "12px",
+      "$description": "Medium radius for input bars and feature cards"
+    },
+    "lg": {
+      "$value": "16px",
+      "$description": "Large radius for framed preview windows and modals"
+    },
+    "xl": {
+      "$value": "20px",
+      "$description": "Extra-large radius for hero containers"
+    },
+    "full": {
+      "$value": "9999px",
+      "$description": "Full pill radius for status badges and indicators"
+    }
+  },
+  "typography": {
+    "fontFamily": {
+      "$type": "fontFamily",
+      "sans": {
+        "$value": ["Inter", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "sans-serif"],
+        "$description": "Primary geometric UI sans-serif font stack"
+      },
+      "mono": {
+        "$value": ["JetBrains Mono", "ui-monospace", "SFMono-Regular", "Menlo", "Consolas", "monospace"],
+        "$description": "Technical monospace font stack for code, SHAs, CLI commands, and telemetry"
+      }
+    },
+    "fontSize": {
+      "$type": "dimension",
+      "xs": {
+        "$value": "12px",
+        "$description": "Mono small and compact captions"
+      },
+      "sm": {
+        "$value": "13px",
+        "$description": "Dense UI labels and mono medium"
+      },
+      "md": {
+        "$value": "14px",
+        "$description": "Standard label and button text"
+      },
+      "base": {
+        "$value": "15px",
+        "$description": "Body copy"
+      },
+      "lg": {
+        "$value": "18px",
+        "$description": "Section title and lead body copy"
+      },
+      "xl": {
+        "$value": "24px",
+        "$description": "Medium headline"
+      },
+      "2xl": {
+        "$value": "36px",
+        "$description": "Large headline"
+      },
+      "3xl": {
+        "$value": "56px",
+        "$description": "Display hero headline"
+      }
+    }
+  },
+  "motion": {
+    "duration": {
+      "$type": "duration",
+      "stateChange": {
+        "$value": "150ms",
+        "$description": "Fast micro-interactions for hovers, borders, and focus transitions"
+      },
+      "surfaceEnter": {
+        "$value": "250ms",
+        "$description": "Surface enter transitions for modals and drawers"
+      },
+      "surfaceExit": {
+        "$value": "150ms",
+        "$description": "Surface exit transitions"
+      }
+    },
+    "easing": {
+      "$type": "cubicBezier",
+      "stateChange": {
+        "$value": [0, 0, 0.58, 1],
+        "$description": "Ease-out curve for interactive state changes"
+      },
+      "surfaceEnter": {
+        "$value": [0.2, 0, 0, 1],
+        "$description": "Decelerated curve for entering surfaces"
+      },
+      "surfaceExit": {
+        "$value": [0.3, 0, 1, 1],
+        "$description": "Accelerated curve for exiting surfaces"
+      }
+    }
+  },
+  "zIndex": {
+    "$type": "number",
+    "sticky": {
+      "$value": 30,
+      "$description": "Sticky navigation headers"
+    },
+    "modal": {
+      "$value": 50,
+      "$description": "Modal overlays"
+    },
+    "tooltip": {
+      "$value": 60,
+      "$description": "Floating tooltips"
+    },
+    "toast": {
+      "$value": 70,
+      "$description": "Toast notifications"
+    }
+  },
+  "opacity": {
+    "$type": "number",
+    "disabled": {
+      "$value": 0.5,
+      "$description": "Disabled controls"
+    },
+    "hover": {
+      "$value": 0.9,
+      "$description": "Subtle hover opacity"
+    },
+    "overlay": {
+      "$value": 0.8,
+      "$description": "Scrim overlay opacity"
+    },
+    "backdrop": {
+      "$value": 0.95,
+      "$description": "High-opacity translucent backdrop"
+    }
+  }
+}

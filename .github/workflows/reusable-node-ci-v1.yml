@@ -69,37 +69,47 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: ${{ inputs.node-version }}
           cache: ${{ inputs.cache-npm && 'npm' || '' }}
 
       - name: Install dependencies
         if: ${{ inputs.install-command != '' }}
-        run: ${{ inputs.install-command }}
+        env:
+          COMMAND: ${{ inputs.install-command }}
+        run: bash -euo pipefail -c "$COMMAND"
 
       - name: Typecheck
         if: ${{ inputs.typecheck-command != '' }}
-        run: ${{ inputs.typecheck-command }}
+        env:
+          COMMAND: ${{ inputs.typecheck-command }}
+        run: bash -euo pipefail -c "$COMMAND"
 
       - name: Unit tests
         if: ${{ inputs.test-command != '' }}
-        run: ${{ inputs.test-command }}
+        env:
+          COMMAND: ${{ inputs.test-command }}
+        run: bash -euo pipefail -c "$COMMAND"
 
       - name: Build
         if: ${{ inputs.build-command != '' }}
-        run: ${{ inputs.build-command }}
+        env:
+          COMMAND: ${{ inputs.build-command }}
+        run: bash -euo pipefail -c "$COMMAND"
 
       - name: Additional verification
         if: ${{ inputs.extra-verify-command != '' }}
-        run: ${{ inputs.extra-verify-command }}
+        env:
+          COMMAND: ${{ inputs.extra-verify-command }}
+        run: bash -euo pipefail -c "$COMMAND"
 
       - name: Upload build artifact
         if: ${{ inputs.upload-dist-artifact }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: dist
           path: ${{ inputs.dist-path }}
@@ -113,7 +123,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable

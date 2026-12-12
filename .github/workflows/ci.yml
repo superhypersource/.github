@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  merge_group:
+  schedule:
+    - cron: '11 5 * * 1'
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -20,10 +23,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
 
@@ -45,6 +48,68 @@ jobs:
             console.log('Lint checks passed.');
           "
           node --test scripts/build-tokens.test.mjs
+
+  verify:
+    name: Verify conflict-triage and ruleset scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Run unit and integration tests
+        run: node --test tests/*.test.mjs
+
+      - name: Validate Merge Queue ruleset manifest (dry-run)
+        run: node scripts/configure-merge-queue.mjs --dry-run
+
+  validate-workflows:
+    name: Validate Workflows & Hub Policy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Validate YAML syntax and workflow guardrails
+        run: |
+          ruby -ryaml -e '
+            required_files = %w[MANIFESTO.md AGENTS.md SECURITY.md LICENSE .gitignore profile/README.md]
+            missing = required_files.reject { |f| File.exist?(f) }
+            abort("Missing required org hub files: #{missing.join(", ")}") unless missing.empty?
+
+            yaml_files = (Dir.glob(".github/workflows/*.yml") + Dir.glob(".github/dependabot.yml")).sort
+            abort("No workflow or dependabot YAML files found.") if yaml_files.empty?
+
+            yaml_files.each do |path|
+              doc = YAML.safe_load(File.read(path), aliases: true)
+              abort("#{path}: expected YAML mapping at document root") unless doc.is_a?(Hash)
+              if path.start_with?(".github/workflows/")
+                perms = doc["permissions"]
+                unless perms.is_a?(Hash) && perms["contents"] == "read" && perms.values.all? { |v| %w[read none].include?(v) }
+                  abort("#{path}: workflow-level permissions must be read-only with contents: read, got #{perms.inspect}")
+                end
+                jobs = doc["jobs"]
+                abort("#{path}: missing jobs block") unless jobs.is_a?(Hash) && !jobs.empty?
+                expr_marker = "$" + "{{"
+                jobs.each do |job_name, job|
+                  next unless job.is_a?(Hash) && job["steps"].is_a?(Array)
+                  job["steps"].each do |step|
+                    run_cmd = step["run"]
+                    if run_cmd.is_a?(String) && run_cmd.include?(expr_marker)
+                      abort("#{path} job #{job_name} step #{step["name"]}: inline expression in run script is disallowed")
+                    end
+                  end
+                end
+              end
+              puts "OK: #{path}"
+            end
+          '
 
   security-hygiene:
     uses: ./.github/workflows/reusable-security-hygiene-v1.yml

@@ -3,38 +3,66 @@ name: Reusable Security & Hygiene (v1)
 on:
   workflow_call:
     inputs:
+      node-version:
+        description: 'Node.js version to run Manifesto, secret, and dependency audit gates'
+        required: false
+        type: string
+        default: '22'
       run-npm-audit:
-        description: Run npm audit --omit=optional against package-lock.json
+        description: 'Run npm audit --omit=optional against package-lock.json'
         required: false
         type: boolean
         default: false
       npm-audit-level:
-        description: Minimum vulnerability severity to fail npm audit (low, moderate, high, critical)
+        description: 'Minimum npm audit severity threshold that fails the job (low, moderate, high, critical)'
         required: false
         type: string
-        default: critical
-      node-version:
-        description: Node.js version to use when running npm audit
-        required: false
-        type: string
-        default: '22'
+        default: 'critical'
       working-directory:
-        description: Working directory for npm audit
+        description: 'Working directory within the repository for npm audit'
         required: false
         type: string
         default: '.'
+      validate-workflow-refs:
+        description: 'Verify that local and cross-repository reusable workflow references exist'
+        required: false
+        type: boolean
+        default: true
+      run-manifesto-check:
+        description: 'Run super doctor and super scan Manifesto compliance gates'
+        required: false
+        type: boolean
+        default: true
+      run-secret-check:
+        description: 'Run hypergit secret-check entropy and pattern gate'
+        required: false
+        type: boolean
+        default: true
+      super-cli-ref:
+        description: 'Git ref of superhypersource/super-cli to run Manifesto gates'
+        required: false
+        type: string
+        default: 'main'
+      hypergit-ref:
+        description: 'Git ref of superhypersource/hypergit to run secret-check'
+        required: false
+        type: string
+        default: 'main'
 
 permissions:
   contents: read
 
 jobs:
   security-hygiene:
-    name: Secret scan & hygiene
+    name: Security & Manifesto Hygiene
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - name: Checkout target repository
+        uses: actions/checkout@v7
+        with:
+          path: repo
+          fetch-depth: 0
 
       - name: Install Gitleaks CLI (open-source)
         env:
@@ -46,10 +74,24 @@ jobs:
           /tmp/gitleaks version
 
       - name: Run automated secret scan (Gitleaks)
+        working-directory: repo
         run: |
           /tmp/gitleaks dir . --no-banner --redact --verbose
 
+      - name: Check for committed .env files
+        working-directory: repo
+        run: |
+          set -euo pipefail
+          FOUND="$(git ls-files | grep -E '(^|/)\.env(\..+)?$' | grep -Ev '(^|/)\.env\.(example|sample|template)$' || true)"
+          if [ -n "$FOUND" ]; then
+            echo "::error::Committed .env file(s) detected (violates MANIFESTO.md Section 6):"
+            echo "$FOUND"
+            exit 1
+          fi
+          echo ".env hygiene check passed: 0 tracked secret env files."
+
       - name: Check for committed personal machine paths
+        working-directory: repo
         run: |
           set -euo pipefail
           # Character classes prevent this workflow file from matching its own pattern.
@@ -60,16 +102,173 @@ jobs:
           fi
           echo "Personal-path hygiene check passed: 0 matches."
 
-      - name: Setup Node.js for dependency audit
-        if: ${{ inputs.run-npm-audit }}
-        uses: actions/setup-node@v4
+      - name: Validate reusable workflow references
+        if: ${{ inputs.validate-workflow-refs }}
+        working-directory: repo
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import pathlib
+          import re
+          import sys
+          import urllib.error
+          import urllib.parse
+          import urllib.request
+
+          wf_dir = pathlib.Path(".github/workflows")
+          if not wf_dir.is_dir():
+              print("No .github/workflows directory found; skipping workflow ref check.")
+              sys.exit(0)
+
+          uses_re = re.compile(r"^\s*uses:\s*(['\"]?)([^'\"#\s]+)\1")
+          remote_re = re.compile(
+              r"^(?P<owner>[A-Za-z0-9_.-]+)/(?P<repo>[A-Za-z0-9_.-]+)/(?P<path>.+\.ya?ml)@(?P<ref>.+)$"
+          )
+
+          token = os.environ.get("GITHUB_TOKEN", "")
+          checked = 0
+          errors = []
+
+          for wf in sorted(list(wf_dir.glob("*.yml")) + list(wf_dir.glob("*.yaml"))):
+              for lineno, line in enumerate(wf.read_text(encoding="utf-8").splitlines(), start=1):
+                  m = uses_re.match(line)
+                  if not m:
+                      continue
+                  target = m.group(2)
+                  if target.startswith("./") and (target.endswith(".yml") or target.endswith(".yaml")):
+                      checked += 1
+                      local_path = pathlib.Path(target)
+                      if not local_path.is_file():
+                          errors.append((str(wf), lineno, f"Missing local reusable workflow: {target}"))
+                      else:
+                          print(f"OK (local): {wf}:{lineno} -> {target}")
+                      continue
+
+                  rm = remote_re.match(target)
+                  if not rm:
+                      continue
+
+                  checked += 1
+                  owner = rm.group("owner")
+                  repo = rm.group("repo")
+                  path = rm.group("path")
+                  ref = rm.group("ref")
+                  quoted_path = urllib.parse.quote(path, safe="/")
+                  quoted_ref = urllib.parse.quote(ref, safe="")
+                  api_url = f"https://api.github.com/repos/{owner}/{repo}/contents/{quoted_path}?ref={quoted_ref}"
+                  raw_url = f"https://raw.githubusercontent.com/{owner}/{repo}/{urllib.parse.quote(ref, safe='/')}/{quoted_path}"
+
+                  def check_url(url, use_token=False):
+                      headers = {
+                          "Accept": "application/vnd.github+json",
+                          "User-Agent": "superhypersource-workflow-validator",
+                      }
+                      if use_token and token:
+                          headers["Authorization"] = f"Bearer {token}"
+                      req = urllib.request.Request(url, headers=headers)
+                      with urllib.request.urlopen(req, timeout=15) as resp:
+                          return resp.status
+
+                  try:
+                      if token:
+                          try:
+                              status = check_url(api_url, use_token=True)
+                          except urllib.error.HTTPError as exc:
+                              if exc.code == 403:
+                                  status = check_url(raw_url, use_token=False)
+                              else:
+                                  raise
+                      else:
+                          status = check_url(raw_url, use_token=False)
+                      if status == 200:
+                          print(f"OK (remote): {wf}:{lineno} -> {target}")
+                      else:
+                          errors.append((str(wf), lineno, f"Unexpected HTTP {status} for reusable workflow: {target}"))
+                  except urllib.error.HTTPError as exc:
+                      errors.append((str(wf), lineno, f"Reusable workflow not found (HTTP {exc.code}): {target}"))
+                  except Exception as exc:
+                      errors.append((str(wf), lineno, f"Failed to verify reusable workflow ({exc}): {target}"))
+
+          if errors:
+              for path, lineno, msg in errors:
+                  print(f"::error file={path},line={lineno}::{msg}")
+              sys.exit(1)
+
+          print(f"Reusable workflow reference check passed: {checked} reference(s) verified.")
+          PY
+
+      - name: Setup Node.js
+        if: ${{ inputs.run-npm-audit || inputs.run-manifesto-check || inputs.run-secret-check }}
+        uses: actions/setup-node@v7
         with:
           node-version: ${{ inputs.node-version }}
 
       - name: Run npm dependency audit
         if: ${{ inputs.run-npm-audit }}
-        working-directory: ${{ inputs.working-directory }}
+        working-directory: repo/${{ inputs.working-directory }}
         env:
           AUDIT_LEVEL: ${{ inputs.npm-audit-level }}
         run: |
+          set -euo pipefail
+          case "$AUDIT_LEVEL" in
+            low|moderate|high|critical) ;;
+            *)
+              echo "::error::Invalid npm-audit-level '$AUDIT_LEVEL'. Expected one of: low, moderate, high, critical."
+              exit 1
+              ;;
+          esac
           npm audit --omit=optional --audit-level="$AUDIT_LEVEL"
+
+      - name: Clone super-cli for Manifesto gates
+        if: ${{ inputs.run-manifesto-check }}
+        env:
+          SUPER_CLI_REF: ${{ inputs.super-cli-ref }}
+        run: |
+          set -euo pipefail
+          rm -rf tools/super-cli
+          git init tools/super-cli
+          git -C tools/super-cli remote add origin https://github.com/superhypersource/super-cli.git
+          git -C tools/super-cli fetch --depth 1 origin "$SUPER_CLI_REF"
+          git -C tools/super-cli checkout --detach FETCH_HEAD
+
+      - name: Run Manifesto doctor gate
+        if: ${{ inputs.run-manifesto-check }}
+        run: node tools/super-cli/src/cli.ts doctor --path "$GITHUB_WORKSPACE/repo"
+
+      - name: Run Manifesto workspace secret scan
+        if: ${{ inputs.run-manifesto-check }}
+        run: node tools/super-cli/src/cli.ts scan --path "$GITHUB_WORKSPACE/repo"
+
+      - name: Clone hypergit for entropy secret gate
+        if: ${{ inputs.run-secret-check }}
+        env:
+          HYPERGIT_REF: ${{ inputs.hypergit-ref }}
+        run: |
+          set -euo pipefail
+          rm -rf tools/hypergit
+          git init tools/hypergit
+          git -C tools/hypergit remote add origin https://github.com/superhypersource/hypergit.git
+          git -C tools/hypergit fetch --depth 1 origin "$HYPERGIT_REF"
+          git -C tools/hypergit checkout --detach FETCH_HEAD
+
+      - name: Build hypergit CLI
+        if: ${{ inputs.run-secret-check }}
+        working-directory: tools/hypergit
+        run: |
+          npm ci --ignore-scripts
+          npm run build:cli
+
+      - name: Run hypergit secret-check gate
+        if: ${{ inputs.run-secret-check }}
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$PR_BASE_SHA" ]; then
+            node tools/hypergit/dist-cli/cli/hypergit.js secret-check --repo "$GITHUB_WORKSPACE/repo" --base "$PR_BASE_SHA" --head HEAD
+          else
+            node tools/hypergit/dist-cli/cli/hypergit.js secret-check --repo "$GITHUB_WORKSPACE/repo"
+          fi

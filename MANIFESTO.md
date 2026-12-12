@@ -12,7 +12,7 @@ Open source shouldn't stop at source code. **Super & Hyper Open-Source** means e
 Every tool we build treats **the terminal and the agent protocol as first-class citizens**:
 
 - **CLI for humans:** Fast startup, predictable flags, composable UNIX-friendly stdout/stderr, and clean JSON output modes.
-- **MCP for agents:** Every core capability is exposed via the Model Context Protocol (`stdio` by default) with strict schemas and zero hidden side effects.
+- **MCP for agents:** Every core capability is exposed via the Model Context Protocol (`stdio` by default) with strict schemas, zero hidden side effects, and full compliance with the canonical [MCP Mesh Protocol Contract (`MCP_MESH_CONTRACT.md`)](./MCP_MESH_CONTRACT.md) (protocol `2025-03-26`, `tools` and `logging` capabilities, progress/cancellation notifications, and bounded `_meta.mesh` tracing).
 - **Single core, dual surface:** Business logic lives in pure, testable modules shared identically by the CLI parser and the MCP server.
 
 ## 2. Clean-Room Methodology (`opencode` + REA + Craft Anything)

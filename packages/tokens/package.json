@@ -1,0 +1,37 @@
+{
+  "name": "@superhypersource/tokens",
+  "version": "1.0.0",
+  "description": "Shared W3C DTCG design tokens, CSS custom properties (--shs-*), Tailwind CSS preset, and per-product alias layers for superhypersource.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "exports": {
+    "./tokens.css": "./dist/tokens.css",
+    "./tokens.dtcg.json": "./dist/tokens.dtcg.json",
+    "./tailwind.preset.js": "./dist/tailwind.preset.js",
+    "./aliases/repostitch.css": "./dist/aliases/repostitch.css",
+    "./aliases/hypergit.css": "./dist/aliases/hypergit.css",
+    "./aliases/super-cli.css": "./dist/aliases/super-cli.css",
+    "./aliases/devstack-box.css": "./dist/aliases/devstack-box.css",
+    "./static/super-cli.tokens.css": "./dist/static/super-cli.tokens.css",
+    "./static/devstack-box.tokens.css": "./dist/static/devstack-box.tokens.css"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/build-tokens.mjs",
+    "check": "node ../../scripts/build-tokens.mjs --check",
+    "test": "node --test ../../scripts/build-tokens.test.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/superhypersource/.github.git",
+    "directory": "packages/tokens"
+  }
+}

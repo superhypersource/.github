@@ -6,8 +6,9 @@ This repository defines the public GitHub organization profile, Manifesto, and s
 
 - `profile/README.md` — GitHub organization profile displayed at `https://github.com/superhypersource`.
 - `MANIFESTO.md` — Canonical Super & Hyper Open-Source rules (MIT/AGPLv3 code, CC-BY-SA 4.0 `/design`, `AGENTS.md` everywhere, zero secrets).
-- `design/` — Open-format SVG / Penpot brand assets (CC-BY-SA 4.0).
-- `.github/workflows/` — Organization-wide reusable workflows (`reusable-node-ci-v1.yml`, `reusable-security-hygiene-v1.yml`, `reusable-codeql-v1.yml`, `reusable-release-v1.yml`) plus hub CI and CodeQL checks.
+- `SECURITY.md` — Organization-wide vulnerability reporting policy and Manifesto Section 6 security standards.
+- `design/` — Open-format SVG / Penpot brand assets and canonical W3C DTCG tokens (CC-BY-SA 4.0).
+- `.github/workflows/` — Organization-wide reusable workflows (`reusable-node-ci-v1.yml`, `reusable-security-hygiene-v1.yml`, `reusable-codeql-v1.yml`, `reusable-release-v1.yml`) plus hub CI, CodeQL, and branch-cleanup workflows.
 - `.github/dependabot.yml` — Automated monthly GitHub Actions dependency updates.
 - `LICENSE` — Repository licensing (MIT for templates/docs, CC-BY-SA 4.0 for `/design`).
 

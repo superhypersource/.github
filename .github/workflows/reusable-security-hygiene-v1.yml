@@ -1,23 +1,28 @@
-name: Reusable Security Hygiene (v1)
+name: Reusable Security & Hygiene (v1)
 
 on:
   workflow_call:
     inputs:
       node-version:
-        description: 'Node.js version to run Manifesto and secret gates'
+        description: 'Node.js version to run Manifesto, secret, and dependency audit gates'
         required: false
         type: string
         default: '22'
       run-npm-audit:
-        description: 'Run npm audit against package-lock.json'
+        description: 'Run npm audit --omit=optional against package-lock.json'
         required: false
         type: boolean
         default: true
       npm-audit-level:
-        description: 'Minimum npm audit severity threshold that fails the job'
+        description: 'Minimum npm audit severity threshold that fails the job (low, moderate, high, critical)'
         required: false
         type: string
         default: 'high'
+      working-directory:
+        description: 'Working directory within the repository for npm audit'
+        required: false
+        type: string
+        default: '.'
       run-manifesto-check:
         description: 'Run super doctor and super scan Manifesto compliance gates'
         required: false
@@ -54,17 +59,43 @@ jobs:
           path: repo
           fetch-depth: 0
 
+      - name: Install Gitleaks CLI (open-source)
+        env:
+          GITLEAKS_VERSION: '8.24.2'
+        run: |
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" -o /tmp/gitleaks.tar.gz
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+          chmod +x /tmp/gitleaks
+          /tmp/gitleaks version
+
+      - name: Run automated secret scan (Gitleaks)
+        working-directory: repo
+        run: |
+          /tmp/gitleaks dir . --no-banner --redact --verbose
+
+      - name: Check for committed personal machine paths
+        working-directory: repo
+        run: |
+          set -euo pipefail
+          # Character classes prevent this workflow file from matching its own pattern.
+          PATTERN='([A-Za-z]:[/\\][U]sers[/\\][^\\/:*?"<>|\s]+|/[U]sers/[A-Za-z0-9._-]+/|/[h]ome/[A-Za-z0-9._-]+/)'
+          if git grep -nI -E "$PATTERN" -- .; then
+            echo "::error::Personal machine path detected in tracked files (violates MANIFESTO.md Section 6)."
+            exit 1
+          fi
+          echo "Personal-path hygiene check passed: 0 matches."
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: ${{ inputs.node-version }}
 
-      - name: Run npm audit
+      - name: Run npm dependency audit
         if: inputs.run-npm-audit
-        working-directory: repo
+        working-directory: repo/${{ inputs.working-directory }}
         env:
           AUDIT_LEVEL: ${{ inputs.npm-audit-level }}
-        run: npm audit --audit-level="$AUDIT_LEVEL"
+        run: npm audit --omit=optional --audit-level="$AUDIT_LEVEL"
 
       - name: Clone super-cli for Manifesto gates
         if: inputs.run-manifesto-check

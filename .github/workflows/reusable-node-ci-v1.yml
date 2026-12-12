@@ -1,4 +1,4 @@
-name: Reusable Node CI (v1)
+name: Reusable Node / TypeScript & Rust CI (v1)
 
 on:
   workflow_call:
@@ -48,17 +48,27 @@ on:
         required: false
         type: string
         default: 'dist'
+      run-rust-tests:
+        description: 'Whether to run Rust cargo test'
+        required: false
+        type: boolean
+        default: false
+      rust-working-directory:
+        description: 'Directory containing Cargo.toml when run-rust-tests is true'
+        required: false
+        type: string
+        default: 'rust'
 
 permissions:
   contents: read
 
 jobs:
-  node-ci:
-    name: Node CI
+  node-verify:
+    name: Node / TypeScript verification
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Setup Node.js
@@ -79,7 +89,7 @@ jobs:
           RUN_CMD: ${{ inputs.typecheck-command }}
         run: bash -euo pipefail -c "$RUN_CMD"
 
-      - name: Test
+      - name: Unit tests
         if: inputs.test-command != ''
         env:
           RUN_CMD: ${{ inputs.test-command }}
@@ -91,13 +101,13 @@ jobs:
           RUN_CMD: ${{ inputs.build-command }}
         run: bash -euo pipefail -c "$RUN_CMD"
 
-      - name: Extra verification
+      - name: Additional verification
         if: inputs.extra-verify-command != ''
         env:
           RUN_CMD: ${{ inputs.extra-verify-command }}
         run: bash -euo pipefail -c "$RUN_CMD"
 
-      - name: Upload dist artifact
+      - name: Upload build artifact
         if: inputs.upload-dist-artifact
         uses: actions/upload-artifact@v4
         with:
@@ -105,3 +115,19 @@ jobs:
           path: ${{ inputs.dist-path }}
           if-no-files-found: error
           retention-days: 7
+
+  rust-verify:
+    name: Rust cargo test
+    if: ${{ inputs.run-rust-tests }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run cargo test
+        working-directory: ${{ inputs.rust-working-directory }}
+        run: cargo test

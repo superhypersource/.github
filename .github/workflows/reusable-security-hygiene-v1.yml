@@ -233,6 +233,15 @@ jobs:
           git -C tools/super-cli fetch --depth 1 origin "$SUPER_CLI_REF"
           git -C tools/super-cli checkout --detach FETCH_HEAD
 
+      - name: Install super-cli dependencies
+        if: ${{ inputs.run-manifesto-check }}
+        working-directory: tools/super-cli
+        run: |
+          set -euo pipefail
+          if [ -f package-lock.json ]; then
+            npm ci --omit=dev --ignore-scripts
+          fi
+
       - name: Run Manifesto doctor gate
         if: ${{ inputs.run-manifesto-check }}
         run: node tools/super-cli/src/cli.ts doctor --path "$GITHUB_WORKSPACE/repo"

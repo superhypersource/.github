@@ -36,6 +36,9 @@ jobs:
       - name: Validate Merge Queue ruleset manifest (dry-run)
         run: node scripts/configure-merge-queue.mjs --dry-run
 
+      - name: Validate GitHub Pages environment manifest (dry-run)
+        run: node scripts/configure-pages-environments.mjs --dry-run
+
   validate-workflows:
     name: Validate Workflows & Hub Policy
     runs-on: ubuntu-latest

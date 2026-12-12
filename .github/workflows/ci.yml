@@ -33,6 +33,12 @@ jobs:
       - name: Run unit and integration tests
         run: node --test tests/*.test.mjs
 
+      - name: Verify design tokens and WCAG 2.2 AA contrast
+        run: node scripts/build-tokens.mjs --check
+
+      - name: Run design token and drift-check unit tests
+        run: node --test scripts/build-tokens.test.mjs scripts/check-token-drift.test.mjs
+
       - name: Validate Merge Queue ruleset manifest (dry-run)
         run: node scripts/configure-merge-queue.mjs --dry-run
 

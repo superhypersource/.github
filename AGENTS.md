@@ -8,7 +8,7 @@ This repository defines the public GitHub organization profile, Manifesto, and s
 - `MANIFESTO.md` — Canonical Super & Hyper Open-Source rules (MIT/AGPLv3 code, CC-BY-SA 4.0 `/design`, `AGENTS.md` everywhere, zero secrets).
 - `SECURITY.md` — Organization-wide vulnerability reporting policy and Manifesto Section 6 security standards.
 - `design/` — Open-format SVG / Penpot brand assets and canonical W3C DTCG tokens (CC-BY-SA 4.0).
-- `.github/workflows/` — Organization-wide reusable workflows (`reusable-node-ci-v1.yml`, `reusable-security-hygiene-v1.yml`, `reusable-codeql-v1.yml`, `reusable-release-v1.yml`) plus hub CI, CodeQL, and branch-cleanup workflows.
+- `.github/workflows/` — Versioned reusable GitHub Actions workflows (`reusable-node-ci-v1.yml`, `reusable-security-hygiene-v1.yml`, `reusable-codeql-v1.yml`, `reusable-release-v1.yml`, `reusable-conflict-triage.yml`) plus hub `ci.yml`, `codeql.yml`, and `branch-cleanup.yml`.
 - `.github/dependabot.yml` — Automated monthly GitHub Actions dependency updates.
 - `LICENSE` — Repository licensing (MIT for templates/docs, CC-BY-SA 4.0 for `/design`).
 
@@ -17,6 +17,10 @@ This repository defines the public GitHub organization profile, Manifesto, and s
 ```bash
 # Validate workflow and Dependabot YAML syntax
 ruby -ryaml -e 'Dir.glob(".github/**/*.yml").each { |p| YAML.safe_load(File.read(p), aliases: true); puts "OK: #{p}" }'
+
+# Run conflict-triage tests and ruleset manifest dry-run
+node --test tests/*.test.mjs
+node scripts/configure-merge-queue.mjs --dry-run
 
 # Run Manifesto & secret checks (using sibling super-cli and hypergit checkouts)
 node ../super-cli/src/cli.ts doctor --path .
@@ -29,4 +33,22 @@ node ../hypergit/dist-cli/cli/hypergit.js secret-check --repo .
 1. **Zero Secrets:** Never commit tokens, credentials, private URLs, `.env` files, or local machine secrets.
 2. **Open Design Only:** Keep all visual assets in `design/` as SVG or `.penpot` source files under CC-BY-SA 4.0.
 3. **Consistency:** Any policy change in `MANIFESTO.md` must stay aligned with `profile/README.md` and downstream repo `AGENTS.md` templates.
-4. **Least-Privilege Workflows:** Keep `permissions: contents: read` at the workflow level, scope write permissions strictly to the job that needs them, and pass untrusted/input values via `env:` variables instead of inline shell interpolation.
+4. **Least-Privilege Workflows:** Keep `permissions: contents: read` at the workflow level, scope write permissions strictly to the job that needs them, pass `workflow_call` inputs through environment variables (never raw `${{ inputs.* }}` inside `run:`), and validate enum-like parameters.
+
+## Reusable Workflow Contract
+
+Downstream repositories call versioned workflows from `.github/workflows/`:
+
+- **`reusable-node-ci-v1.yml`** — Shared Node/TypeScript (and optional Rust) CI pipeline.
+  - Inputs: `node-version` (default `'22'`), `install-command` (default `'npm ci'`), `cache-npm` (default `true`), `typecheck-command` (default `''`), `test-command` (default `'npm test'`), `build-command` (default `''`), `extra-verify-command` (default `''`), `upload-dist-artifact` (default `false`), `dist-path` (default `'dist'`), `run-rust-tests` (default `false`), `rust-working-directory` (default `'rust'`).
+- **`reusable-security-hygiene-v1.yml`** — Gitleaks secret scan, tracked `.env` file check (allowing `.env.example`, `.env.sample`, `.env.template`), personal machine path check, reusable workflow reference validation, optional `npm audit --omit=optional`, Manifesto (`super doctor` + `super scan`) gates, and `hypergit secret-check`.
+  - Inputs: `run-npm-audit` (default `false`), `npm-audit-level` (`low|moderate|high|critical`, default `'critical'`), `node-version` (default `'22'`), `working-directory` (default `'.'`), `validate-workflow-refs` (default `true`), `run-manifesto-check` (default `true`), `run-secret-check` (default `true`), `super-cli-ref` (default `'main'`), `hypergit-ref` (default `'main'`).
+- **`reusable-codeql-v1.yml`** — Shared CodeQL static analysis workflow with job-scoped `security-events: write`.
+- **`reusable-release-v1.yml`** — Shared tag-driven (`v*`) GitHub Release workflow with `SHA256SUMS.txt` and SLSA build provenance attestations.
+- **`reusable-conflict-triage.yml`** — Shared read-only `git merge-tree` conflict triage workflow.
+
+### Versioning & Pinning Guidance
+
+- Keep `*-v1.yml` inputs backwards-compatible on `main`; introduce breaking input or behavior changes as a new `*-v2.yml` file.
+- Before modifying reusable workflows on `main`, validate YAML syntax and test against downstream caller inputs.
+- For strict immutability, callers may pin workflows to a published immutable release tag (e.g., `@v1.0.0`) or full 40-character commit SHA (`@<commit-sha>`) rather than `@main`.

@@ -1,0 +1,123 @@
+name: Reusable Node / TypeScript & Rust CI (v1)
+
+on:
+  workflow_call:
+    inputs:
+      node-version:
+        description: Node.js version to install
+        required: false
+        type: string
+        default: '22'
+      install-command:
+        description: Dependency installation command (leave empty for zero-dependency repos)
+        required: false
+        type: string
+        default: 'npm ci'
+      cache-npm:
+        description: Enable npm cache in actions/setup-node
+        required: false
+        type: boolean
+        default: true
+      typecheck-command:
+        description: Optional TypeScript typecheck command
+        required: false
+        type: string
+        default: ''
+      test-command:
+        description: Optional unit test command
+        required: false
+        type: string
+        default: 'npm test'
+      build-command:
+        description: Optional build command
+        required: false
+        type: string
+        default: ''
+      extra-verify-command:
+        description: Optional additional verification command (e.g. packaging or license check)
+        required: false
+        type: string
+        default: ''
+      upload-dist-artifact:
+        description: Whether to upload build output as a workflow artifact
+        required: false
+        type: boolean
+        default: false
+      dist-path:
+        description: Path to upload when upload-dist-artifact is true
+        required: false
+        type: string
+        default: 'dist'
+      run-rust-tests:
+        description: Whether to run Rust cargo test
+        required: false
+        type: boolean
+        default: false
+      rust-working-directory:
+        description: Directory containing Cargo.toml when run-rust-tests is true
+        required: false
+        type: string
+        default: 'rust'
+
+permissions:
+  contents: read
+
+jobs:
+  node-verify:
+    name: Node / TypeScript verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node-version }}
+          cache: ${{ inputs.cache-npm && 'npm' || '' }}
+
+      - name: Install dependencies
+        if: ${{ inputs.install-command != '' }}
+        run: ${{ inputs.install-command }}
+
+      - name: Typecheck
+        if: ${{ inputs.typecheck-command != '' }}
+        run: ${{ inputs.typecheck-command }}
+
+      - name: Unit tests
+        if: ${{ inputs.test-command != '' }}
+        run: ${{ inputs.test-command }}
+
+      - name: Build
+        if: ${{ inputs.build-command != '' }}
+        run: ${{ inputs.build-command }}
+
+      - name: Additional verification
+        if: ${{ inputs.extra-verify-command != '' }}
+        run: ${{ inputs.extra-verify-command }}
+
+      - name: Upload build artifact
+        if: ${{ inputs.upload-dist-artifact }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: ${{ inputs.dist-path }}
+          retention-days: 7
+          if-no-files-found: error
+
+  rust-verify:
+    name: Rust cargo test
+    if: ${{ inputs.run-rust-tests }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run cargo test
+        working-directory: ${{ inputs.rust-working-directory }}
+        run: cargo test

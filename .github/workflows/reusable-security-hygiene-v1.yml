@@ -1,0 +1,75 @@
+name: Reusable Security & Hygiene (v1)
+
+on:
+  workflow_call:
+    inputs:
+      run-npm-audit:
+        description: Run npm audit --omit=optional against package-lock.json
+        required: false
+        type: boolean
+        default: false
+      npm-audit-level:
+        description: Minimum vulnerability severity to fail npm audit (low, moderate, high, critical)
+        required: false
+        type: string
+        default: critical
+      node-version:
+        description: Node.js version to use when running npm audit
+        required: false
+        type: string
+        default: '22'
+      working-directory:
+        description: Working directory for npm audit
+        required: false
+        type: string
+        default: '.'
+
+permissions:
+  contents: read
+
+jobs:
+  security-hygiene:
+    name: Secret scan & hygiene
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Gitleaks CLI (open-source)
+        env:
+          GITLEAKS_VERSION: '8.24.2'
+        run: |
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" -o /tmp/gitleaks.tar.gz
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+          chmod +x /tmp/gitleaks
+          /tmp/gitleaks version
+
+      - name: Run automated secret scan (Gitleaks)
+        run: |
+          /tmp/gitleaks dir . --no-banner --redact --verbose
+
+      - name: Check for committed personal machine paths
+        run: |
+          set -euo pipefail
+          # Character classes prevent this workflow file from matching its own pattern.
+          PATTERN='([A-Za-z]:[/\\][U]sers[/\\][^\\/:*?"<>|\s]+|/[U]sers/[A-Za-z0-9._-]+/|/[h]ome/[A-Za-z0-9._-]+/)'
+          if git grep -nI -E "$PATTERN" -- .; then
+            echo "::error::Personal machine path detected in tracked files (violates MANIFESTO.md Section 6)."
+            exit 1
+          fi
+          echo "Personal-path hygiene check passed: 0 matches."
+
+      - name: Setup Node.js for dependency audit
+        if: ${{ inputs.run-npm-audit }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node-version }}
+
+      - name: Run npm dependency audit
+        if: ${{ inputs.run-npm-audit }}
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          AUDIT_LEVEL: ${{ inputs.npm-audit-level }}
+        run: |
+          npm audit --omit=optional --audit-level="$AUDIT_LEVEL"

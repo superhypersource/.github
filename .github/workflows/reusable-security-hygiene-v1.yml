@@ -17,7 +17,7 @@ on:
         description: 'Minimum npm audit severity threshold that fails the job (low, moderate, high, critical)'
         required: false
         type: string
-        default: 'critical'
+        default: 'high'
       working-directory:
         description: 'Working directory within the repository for npm audit'
         required: false
@@ -232,6 +232,11 @@ jobs:
           git -C tools/super-cli remote add origin https://github.com/superhypersource/super-cli.git
           git -C tools/super-cli fetch --depth 1 origin "$SUPER_CLI_REF"
           git -C tools/super-cli checkout --detach FETCH_HEAD
+
+      - name: Install super-cli dependencies
+        if: ${{ inputs.run-manifesto-check }}
+        working-directory: tools/super-cli
+        run: npm ci --ignore-scripts
 
       - name: Run Manifesto doctor gate
         if: ${{ inputs.run-manifesto-check }}

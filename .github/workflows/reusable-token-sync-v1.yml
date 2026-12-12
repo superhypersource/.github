@@ -30,12 +30,16 @@ jobs:
       - name: Checkout downstream repository
         uses: actions/checkout@v7
 
-      - name: Checkout canonical token repository
-        uses: actions/checkout@v7
-        with:
-          repository: superhypersource/.github
-          ref: ${{ inputs.tokens-ref }}
-          path: .tokens-upstream
+      - name: Clone canonical token repository
+        env:
+          TOKENS_REF: ${{ inputs.tokens-ref }}
+        run: |
+          set -euo pipefail
+          rm -rf .tokens-upstream
+          git init .tokens-upstream
+          git -C .tokens-upstream remote add origin https://github.com/superhypersource/.github.git
+          git -C .tokens-upstream fetch --depth 1 origin "$TOKENS_REF"
+          git -C .tokens-upstream checkout --detach FETCH_HEAD
 
       - name: Setup Node.js
         uses: actions/setup-node@v7

@@ -30,6 +30,7 @@
 
   --hg-border-subtle: var(--shs-color-border-subtle);
   --hg-border-default: var(--shs-color-border-strong);
+  --hg-border-hover: var(--shs-color-border-hover);
   --hg-border-focus: var(--shs-color-accent-focus);
 
   --hg-glow-cyan: 0 0 14px rgb(var(--shs-color-accent-primary-rgb) / 0.25);

@@ -1,0 +1,52 @@
+name: Reusable Design Token Drift Check (v1)
+
+on:
+  workflow_call:
+    inputs:
+      tokens-ref:
+        description: Git ref of superhypersource/.github containing canonical packages/tokens/dist artifacts
+        required: false
+        type: string
+        default: 'main'
+      mappings:
+        description: Newline-separated "<dist_rel_path>:<local_rel_path>" pairs to verify against .github/packages/tokens/dist/
+        required: true
+        type: string
+      node-version:
+        description: Node.js version to run the zero-dependency drift check
+        required: false
+        type: string
+        default: '22'
+
+permissions:
+  contents: read
+
+jobs:
+  token-drift-check:
+    name: Verify synced design tokens
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout downstream repository
+        uses: actions/checkout@v7
+
+      - name: Checkout canonical token repository
+        uses: actions/checkout@v7
+        with:
+          repository: superhypersource/.github
+          ref: ${{ inputs.tokens-ref }}
+          path: .tokens-upstream
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ inputs.node-version }}
+
+      - name: Validate canonical tokens and check downstream drift
+        env:
+          TOKENS_DIST_DIR: .tokens-upstream/packages/tokens/dist
+          REPO_DIR: .
+          TOKEN_MAPPINGS: ${{ inputs.mappings }}
+        run: |
+          node .tokens-upstream/scripts/build-tokens.mjs --check
+          node .tokens-upstream/scripts/check-token-drift.mjs

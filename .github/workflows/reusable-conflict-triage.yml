@@ -39,7 +39,7 @@ jobs:
 
     steps:
       - name: Checkout conflict-triage script (read-only tooling, no PR code checkout)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: superhypersource/.github
           ref: ${{ inputs.script-ref }}

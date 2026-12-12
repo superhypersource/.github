@@ -122,7 +122,7 @@ jobs:
 
       - name: Generate SLSA build provenance attestation
         if: inputs.generate-provenance
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: 'release-artifacts/*'
 

@@ -33,12 +33,14 @@ All code in `superhypersource` is published under explicit, OSI-approved open-so
 
 Each repository declares its exact code license in its root `LICENSE` file.
 
-## 4. Open Design (`/design` under CC-BY-SA 4.0)
+## 4. Open Design (`/design` under CC-BY-SA 4.0 & Shared W3C DTCG Tokens)
 
-Visual identity, architecture diagrams, UI specs, and icons are source code too:
+Visual identity, architecture diagrams, UI specs, design tokens, and icons are source code too:
 
-- Every repository maintains a `/design` directory containing editable open-format assets (**Penpot** `.penpot` files and clean **SVG** sources).
-- Design assets inside `/design` are licensed under **Creative Commons Attribution-ShareAlike 4.0 International (CC-BY-SA 4.0)**.
+- Every repository maintains a `/design` directory containing editable open-format assets (**Penpot** `.penpot` files, clean **SVG** sources, and synced design token artifacts).
+- **Canonical Design Tokens:** The organization's shared dark-mode obsidian token specification lives at `.github/design/tokens.dtcg.json` in **W3C Design Tokens Community Group (DTCG)** format. It defines canonical `--shs-*` semantic variables for surfaces, text, borders, status colors, spacing, border radii, motion, and typography (`Inter` and `JetBrains Mono`).
+- **Product Accent Overrides:** Downstream repositories inherit shared neutral obsidian surfaces and status colors while overriding `--shs-color-accent-*` for their established product accent (`repostitch` violet `#8B5CF6`, `hypergit` cyan `#22d3ee`, `super-cli` emerald `#10b981`, `devstack-box` sky `#38BDF8`). New styles must consume semantic tokens rather than hardcoded hex literals.
+- **Licensing Boundary:** Visual design sources and canonical token specifications inside `/design` are licensed under **Creative Commons Attribution-ShareAlike 4.0 International (CC-BY-SA 4.0)**. Generated code artifacts compiled into `@superhypersource/tokens` (CSS custom properties, Tailwind CSS presets, JSON exports, and synced static CSS files) are licensed under **MIT** so both MIT and AGPLv3 repositories can freely bundle or embed them.
 - Proprietary-only design binaries are not accepted as canonical sources.
 
 ## 5. Agent-Ready Repositories (`AGENTS.md`)

@@ -49,6 +49,17 @@ jobs:
         run: |
           /tmp/gitleaks dir . --no-banner --redact --verbose
 
+      - name: Check for committed .env files
+        run: |
+          set -euo pipefail
+          FOUND="$(git ls-files | grep -E '(^|/)\.env(\..+)?$' | grep -Ev '(^|/)\.env\.(example|sample|template)$' || true)"
+          if [ -n "$FOUND" ]; then
+            echo "::error::Committed .env file(s) detected (violates MANIFESTO.md Section 6):"
+            echo "$FOUND"
+            exit 1
+          fi
+          echo ".env hygiene check passed: 0 tracked secret env files."
+
       - name: Check for committed personal machine paths
         run: |
           set -euo pipefail
@@ -72,4 +83,12 @@ jobs:
         env:
           AUDIT_LEVEL: ${{ inputs.npm-audit-level }}
         run: |
+          set -euo pipefail
+          case "$AUDIT_LEVEL" in
+            low|moderate|high|critical) ;;
+            *)
+              echo "::error::Invalid npm-audit-level '$AUDIT_LEVEL'. Expected one of: low, moderate, high, critical."
+              exit 1
+              ;;
+          esac
           npm audit --omit=optional --audit-level="$AUDIT_LEVEL"

@@ -14,6 +14,38 @@ permissions:
   contents: read
 
 jobs:
+  lint:
+    name: Lint & hygiene checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Syntax check scripts & validate JSON/licenses
+        run: |
+          set -euo pipefail
+          for f in scripts/*.mjs; do
+            node --check "$f"
+          done
+          node -e "
+            const fs = require('node:fs');
+            for (const file of ['design/tokens.dtcg.json', 'packages/tokens/package.json']) {
+              JSON.parse(fs.readFileSync(file, 'utf8'));
+            }
+            const designLicense = fs.readFileSync('design/LICENSE', 'utf8');
+            if (!designLicense.includes('CC-BY-SA-4.0')) {
+              throw new Error('design/LICENSE must declare CC-BY-SA-4.0');
+            }
+            console.log('Lint checks passed.');
+          "
+          node --test scripts/build-tokens.test.mjs
+
   security-hygiene:
     uses: ./.github/workflows/reusable-security-hygiene-v1.yml
     with:

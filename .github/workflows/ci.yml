@@ -7,6 +7,10 @@ on:
     branches: [main]
   merge_group:
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -29,3 +33,8 @@ jobs:
 
       - name: Validate Merge Queue ruleset manifest (dry-run)
         run: node scripts/configure-merge-queue.mjs --dry-run
+
+  security-hygiene:
+    uses: ./.github/workflows/reusable-security-hygiene-v1.yml
+    with:
+      run-npm-audit: false

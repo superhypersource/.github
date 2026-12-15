@@ -1,0 +1,93 @@
+name: Reusable Cross-Repo MCP Mesh Conformance (v1)
+
+on:
+  workflow_call:
+    inputs:
+      node-version:
+        description: Node.js version to install
+        required: false
+        type: string
+        default: '22'
+      current-repo:
+        description: Optional short repository name (super-cli, devstack-box, hypergit, repostitch) to check out at the triggering ref
+        required: false
+        type: string
+        default: ''
+      super-cli-ref:
+        description: Git ref for superhypersource/super-cli when not the triggering repository
+        required: false
+        type: string
+        default: 'main'
+      devstack-box-ref:
+        description: Git ref for superhypersource/devstack-box when not the triggering repository
+        required: false
+        type: string
+        default: 'main'
+      hypergit-ref:
+        description: Git ref for superhypersource/hypergit when not the triggering repository
+        required: false
+        type: string
+        default: 'main'
+      repostitch-ref:
+        description: Git ref for superhypersource/repostitch when not the triggering repository
+        required: false
+        type: string
+        default: 'main'
+
+permissions:
+  contents: read
+
+jobs:
+  mcp-conformance:
+    name: Cross-repo MCP 2025-03-26 Conformance
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout super-cli
+        uses: actions/checkout@v7
+        with:
+          repository: superhypersource/super-cli
+          ref: ${{ inputs.current-repo == 'super-cli' && github.ref || inputs.super-cli-ref }}
+          path: workspace/super-cli
+
+      - name: Checkout devstack-box
+        uses: actions/checkout@v7
+        with:
+          repository: superhypersource/devstack-box
+          ref: ${{ inputs.current-repo == 'devstack-box' && github.ref || inputs.devstack-box-ref }}
+          path: workspace/devstack-box
+
+      - name: Checkout hypergit
+        uses: actions/checkout@v7
+        with:
+          repository: superhypersource/hypergit
+          ref: ${{ inputs.current-repo == 'hypergit' && github.ref || inputs.hypergit-ref }}
+          path: workspace/hypergit
+
+      - name: Checkout repostitch
+        uses: actions/checkout@v7
+        with:
+          repository: superhypersource/repostitch
+          ref: ${{ inputs.current-repo == 'repostitch' && github.ref || inputs.repostitch-ref }}
+          path: workspace/repostitch
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ inputs.node-version }}
+
+      - name: Install super-cli dependencies
+        working-directory: workspace/super-cli
+        run: npm ci
+
+      - name: Build hypergit CLI MCP server
+        working-directory: workspace/hypergit
+        run: |
+          npm ci
+          npm run build:cli
+
+      - name: Run strict cross-repo MCP 2025-03-26 conformance suite
+        working-directory: workspace/super-cli
+        env:
+          MCP_CONFORMANCE_STRICT: '1'
+        run: node --test tests/mcp-conformance.test.ts

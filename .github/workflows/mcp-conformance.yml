@@ -1,13 +1,30 @@
 name: Cross-Repo MCP Conformance
 
 on:
-  pull_request:
-    branches: [main]
-  push:
-    branches: [main]
   schedule:
     - cron: '23 6 * * 1'
   workflow_dispatch:
+    inputs:
+      super-cli-ref:
+        description: 'Git ref for superhypersource/super-cli'
+        required: false
+        type: string
+        default: 'main'
+      devstack-box-ref:
+        description: 'Git ref for superhypersource/devstack-box'
+        required: false
+        type: string
+        default: 'main'
+      hypergit-ref:
+        description: 'Git ref for superhypersource/hypergit'
+        required: false
+        type: string
+        default: 'main'
+      repostitch-ref:
+        description: 'Git ref for superhypersource/repostitch'
+        required: false
+        type: string
+        default: 'main'
 
 concurrency:
   group: mcp-conformance-${{ github.ref }}
@@ -21,3 +38,7 @@ jobs:
     uses: ./.github/workflows/reusable-mcp-conformance-v1.yml
     with:
       node-version: '22'
+      super-cli-ref: ${{ inputs.super-cli-ref || 'main' }}
+      devstack-box-ref: ${{ inputs.devstack-box-ref || 'main' }}
+      hypergit-ref: ${{ inputs.hypergit-ref || 'main' }}
+      repostitch-ref: ${{ inputs.repostitch-ref || 'main' }}

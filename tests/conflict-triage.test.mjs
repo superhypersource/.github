@@ -7,12 +7,23 @@ import test from 'node:test';
 
 import {
   COMMENT_MARKER,
+  LABEL_KEEP_OPEN,
   LABEL_MERGE_CONFLICT,
   LABEL_PAIRWISE_COLLISION,
+  LABEL_QUEUE_CAPPED,
+  LABEL_STALE,
+  LABEL_SUPERSEDED,
+  SUPERSEDED_COMMENT_MARKER,
+  buildReviewOrder,
+  hasHumanApproval,
+  isBotPullRequest,
+  isExemptFromAutomation,
   parseMergeTreeOutput,
   renderTriageComment,
   runConflictTriage,
+  runStaleBotPrSweep,
   simulateRepositoryConflicts,
+  validateConfig,
 } from '../scripts/conflict-triage.mjs';
 import {
   DEFAULT_CONFIG_PATH,
@@ -73,19 +84,47 @@ function createMockGitHub(initialPrs) {
   for (const pr of initialPrs) {
     state.prs.set(pr.number, {
       number: pr.number,
+      node_id: pr.node_id || `PR_node_${pr.number}`,
       title: pr.title || `PR #${pr.number}`,
       labels: [...(pr.labels || [])],
+      user: pr.user || null,
+      draft: Boolean(pr.draft),
+      state: pr.state || 'open',
+      created_at: pr.created_at || null,
+      updated_at: pr.updated_at || pr.created_at || null,
+      reviews: [...(pr.reviews || [])],
     });
     state.comments.set(pr.number, [...(pr.comments || [])]);
   }
 
   const github = {
     async listOpenPullRequests() {
-      return Array.from(state.prs.values()).map((pr) => ({
-        number: pr.number,
-        title: pr.title,
-        labels: pr.labels.map((name) => ({ name })),
-      }));
+      return Array.from(state.prs.values())
+        .filter((pr) => pr.state === 'open')
+        .map((pr) => ({
+          number: pr.number,
+          node_id: pr.node_id,
+          title: pr.title,
+          labels: pr.labels.map((name) => ({ name })),
+          user: pr.user,
+          draft: pr.draft,
+          state: pr.state,
+          created_at: pr.created_at,
+          updated_at: pr.updated_at,
+        }));
+    },
+    async listReviews(prNumber) {
+      return (state.prs.get(prNumber)?.reviews || []).map((r) => ({ ...r }));
+    },
+    async closePullRequest(prNumber) {
+      state.apiCalls.push({ op: 'closePullRequest', prNumber });
+      const pr = state.prs.get(prNumber);
+      pr.state = 'closed';
+    },
+    async convertToDraft(prNumber, nodeId) {
+      state.apiCalls.push({ op: 'convertToDraft', prNumber, nodeId });
+      const pr = state.prs.get(prNumber);
+      pr.draft = true;
     },
     async ensureLabel(def) {
       state.ensuredLabels.push(def.name);
@@ -389,4 +428,456 @@ test('configure-merge-queue dry-run builds valid ruleset payloads and enforces d
   // Verify buildRulesetPayload targets refs/heads/main
   const payload = buildRulesetPayload(config, config.repositories[0]);
   assert.deepEqual(payload.conditions.ref_name.include, ['refs/heads/main']);
+});
+
+test('isBotPullRequest and isExemptFromAutomation identify bots and protect human, approved, and keep-open PRs', () => {
+  const stitchBotPr = {
+    number: 94,
+    user: { login: 'app/google-labs-stitch', type: 'User' },
+    labels: [],
+  };
+  const botTypePr = {
+    number: 95,
+    user: { login: 'google-labs-stitch[bot]', type: 'Bot' },
+    labels: [],
+  };
+  const humanPr = {
+    number: 96,
+    user: { login: 'alice-maintainer', type: 'User' },
+    labels: [],
+  };
+  const keepOpenBotPr = {
+    number: 97,
+    user: { login: 'google-labs-stitch[bot]', type: 'Bot' },
+    labels: [{ name: LABEL_KEEP_OPEN }],
+  };
+
+  assert.equal(isBotPullRequest(stitchBotPr), true);
+  assert.equal(isBotPullRequest(botTypePr), true);
+  assert.equal(isBotPullRequest(humanPr), false);
+
+  assert.deepEqual(isExemptFromAutomation(stitchBotPr), { exempt: false, reason: null });
+  assert.deepEqual(isExemptFromAutomation(humanPr), { exempt: true, reason: 'human-author' });
+  assert.deepEqual(isExemptFromAutomation(keepOpenBotPr), { exempt: true, reason: 'keep-open' });
+
+  // Human approval exempts a bot PR
+  const approvedReviews = [
+    { user: { login: 'google-labs-stitch[bot]', type: 'Bot' }, state: 'APPROVED' },
+    { user: { login: 'bob-reviewer', type: 'User' }, state: 'APPROVED' },
+  ];
+  assert.equal(hasHumanApproval(approvedReviews), true);
+  assert.deepEqual(isExemptFromAutomation(stitchBotPr, { reviews: approvedReviews }), {
+    exempt: true,
+    reason: 'human-approved',
+  });
+
+  // Bot-only approval does NOT count as human approval
+  assert.equal(
+    hasHumanApproval([{ user: { login: 'google-labs-stitch[bot]', type: 'Bot' }, state: 'APPROVED' }]),
+    false,
+  );
+
+  // Human approval later overridden by CHANGES_REQUESTED is no longer approved
+  const revokedReviews = [
+    { user: { login: 'bob-reviewer', type: 'User' }, state: 'APPROVED' },
+    { user: { login: 'bob-reviewer', type: 'User' }, state: 'CHANGES_REQUESTED' },
+  ];
+  assert.equal(hasHumanApproval(revokedReviews), false);
+  assert.deepEqual(isExemptFromAutomation(stitchBotPr, { reviews: revokedReviews }), {
+    exempt: false,
+    reason: null,
+  });
+});
+
+test('overlapping unapproved bot PRs automatically supersede the older PR with an audit comment and leave one active candidate', async () => {
+  const repo = createTempRepo();
+  try {
+    // Older bot PR #94 modifies src/SiteHeader.tsx
+    git(repo.work, 'checkout', '-b', 'pr-94', 'main');
+    fs.writeFileSync(
+      path.join(repo.work, 'src/SiteHeader.tsx'),
+      'export const title = "Telemetry v1";\nexport const nav = ["Home", "Metrics"];\n',
+    );
+    git(repo.work, 'commit', '-am', 'Bot PR 94');
+
+    // Newer bot PR #95 modifies the same file 51 seconds later
+    git(repo.work, 'checkout', '-b', 'pr-95', 'main');
+    fs.writeFileSync(
+      path.join(repo.work, 'src/SiteHeader.tsx'),
+      'export const title = "Telemetry v2";\nexport const nav = ["Home", "Metrics", "Loop"];\n',
+    );
+    git(repo.work, 'commit', '-am', 'Bot PR 95');
+
+    repo.syncBare({ 94: 'pr-94', 95: 'pr-95' });
+
+    const { github, state } = createMockGitHub([
+      {
+        number: 94,
+        title: 'feat: add telemetry SDK',
+        user: { login: 'google-labs-stitch[bot]', type: 'Bot' },
+        created_at: '2026-12-12T04:42:24Z',
+      },
+      {
+        number: 95,
+        title: 'feat: add telemetry and UX loop',
+        user: { login: 'google-labs-stitch[bot]', type: 'Bot' },
+        created_at: '2026-12-12T04:43:15Z',
+      },
+    ]);
+
+    const res = await runConflictTriage({
+      github,
+      remoteUrl: 'unused',
+      baseBranch: 'main',
+      eventName: 'pull_request',
+      triggerPrNumber: 95,
+      gitDirOverride: repo.bare,
+    });
+
+    assert.deepEqual(res.supersededPrs, [94]);
+    assert.equal(state.prs.get(94).state, 'closed');
+    assert.ok(state.prs.get(94).labels.includes(LABEL_SUPERSEDED));
+    assert.equal(state.prs.get(95).state, 'open');
+    assert.equal(state.prs.get(95).draft, false);
+    assert.deepEqual(res.pairwiseCollisionPrs, []);
+
+    const auditComments = state.comments.get(94);
+    assert.equal(auditComments.length, 1);
+    assert.match(auditComments[0].body, new RegExp(SUPERSEDED_COMMENT_MARKER));
+    assert.match(auditComments[0].body, /#95/);
+    assert.match(auditComments[0].body, /src\/SiteHeader\.tsx/);
+  } finally {
+    repo.cleanup();
+  }
+});
+
+test('supersedeAction=draft converts older duplicate bot PR to draft instead of closing', async () => {
+  const repo = createTempRepo();
+  try {
+    git(repo.work, 'checkout', '-b', 'pr-101', 'main');
+    fs.writeFileSync(path.join(repo.work, 'README.md'), '# Repo A\n');
+    git(repo.work, 'commit', '-am', 'PR 101');
+
+    git(repo.work, 'checkout', '-b', 'pr-102', 'main');
+    fs.writeFileSync(path.join(repo.work, 'README.md'), '# Repo B\n');
+    git(repo.work, 'commit', '-am', 'PR 102');
+
+    repo.syncBare({ 101: 'pr-101', 102: 'pr-102' });
+
+    const { github, state } = createMockGitHub([
+      {
+        number: 101,
+        user: { login: 'app/google-labs-stitch', type: 'User' },
+        created_at: '2026-12-12T01:00:00Z',
+      },
+      {
+        number: 102,
+        user: { login: 'app/google-labs-stitch', type: 'User' },
+        created_at: '2026-12-12T02:00:00Z',
+      },
+    ]);
+
+    const res = await runConflictTriage({
+      github,
+      remoteUrl: 'unused',
+      baseBranch: 'main',
+      supersedeAction: 'draft',
+      eventName: 'push',
+      gitDirOverride: repo.bare,
+    });
+
+    assert.deepEqual(res.supersededPrs, [101]);
+    assert.equal(state.prs.get(101).state, 'open');
+    assert.equal(state.prs.get(101).draft, true);
+    assert.ok(state.prs.get(101).labels.includes(LABEL_SUPERSEDED));
+    assert.equal(state.prs.get(102).draft, false);
+  } finally {
+    repo.cleanup();
+  }
+});
+
+test('WIP caps convert excess unapproved bot PRs to draft with queue-capped label while exempting human and approved PRs', async () => {
+  const repo = createTempRepo();
+  try {
+    // Create 4 disjoint PRs across different top-level dirs/files so none collide as duplicates
+    const files = [
+      ['pr-201', 'docs/a.md', 'doc a\n'],
+      ['pr-202', 'scripts/b.mjs', 'export const b = 1;\n'],
+      ['pr-203', 'design/c.svg', '<svg></svg>\n'],
+      ['pr-204', 'tests/d.mjs', 'export const d = 1;\n'],
+      ['pr-205', 'README.md', '# Human PR\n'],
+    ];
+
+    for (const [branch, relPath, content] of files) {
+      git(repo.work, 'checkout', '-b', branch, 'main');
+      const fullPath = path.join(repo.work, relPath);
+      fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+      fs.writeFileSync(fullPath, content);
+      git(repo.work, 'add', '.');
+      git(repo.work, 'commit', '-m', branch);
+    }
+
+    repo.syncBare({ 201: 'pr-201', 202: 'pr-202', 203: 'pr-203', 204: 'pr-204', 205: 'pr-205' });
+
+    const { github, state } = createMockGitHub([
+      // Oldest unapproved bot PR -> should be queue-capped when maxOpenBotPrs = 2
+      {
+        number: 201,
+        title: 'Bot docs',
+        user: { login: 'google-labs-stitch[bot]', type: 'Bot' },
+        created_at: '2026-12-10T01:00:00Z',
+      },
+      // Human-approved bot PR -> exempt, never drafted
+      {
+        number: 202,
+        title: 'Approved bot script',
+        user: { login: 'google-labs-stitch[bot]', type: 'Bot' },
+        created_at: '2026-12-10T02:00:00Z',
+        reviews: [{ user: { login: 'maintainer', type: 'User' }, state: 'APPROVED' }],
+      },
+      // Newer unapproved bot PR -> kept active (slot 2)
+      {
+        number: 203,
+        title: 'Bot design',
+        user: { login: 'google-labs-stitch[bot]', type: 'Bot' },
+        created_at: '2026-12-11T01:00:00Z',
+      },
+      // Newest unapproved bot PR -> kept active (slot 1)
+      {
+        number: 204,
+        title: 'Bot tests',
+        user: { login: 'google-labs-stitch[bot]', type: 'Bot' },
+        created_at: '2026-12-12T01:00:00Z',
+      },
+      // Human PR -> exempt, never drafted
+      {
+        number: 205,
+        title: 'Human README update',
+        user: { login: 'alice', type: 'User' },
+        created_at: '2026-12-09T01:00:00Z',
+      },
+    ]);
+
+    const res = await runConflictTriage({
+      github,
+      remoteUrl: 'unused',
+      baseBranch: 'main',
+      maxOpenBotPrs: 2,
+      maxWorkstreamBotPrs: 1,
+      eventName: 'push',
+      gitDirOverride: repo.bare,
+    });
+
+    assert.deepEqual(res.queueCappedPrs, [201]);
+    assert.equal(state.prs.get(201).draft, true);
+    assert.ok(state.prs.get(201).labels.includes(LABEL_QUEUE_CAPPED));
+    assert.equal(state.prs.get(202).draft, false);
+    assert.equal(state.prs.get(203).draft, false);
+    assert.equal(state.prs.get(204).draft, false);
+    assert.equal(state.prs.get(205).draft, false);
+
+    // Triage comment on capped PR includes queue-capped banner and deterministic review order
+    const cappedComment = state.comments.get(201)[0].body;
+    assert.match(cappedComment, /Queue capped/);
+    assert.match(cappedComment, /Recommended review order/);
+    // Human and approved PRs are prioritized ahead of capped draft PR #201
+    const orderNumbers = res.reviewOrder.map((entry) => entry.number);
+    assert.equal(orderNumbers[orderNumbers.length - 1], 201);
+  } finally {
+    repo.cleanup();
+  }
+});
+
+test('human-authored, human-approved, and keep-open PRs are never closed or drafted even when colliding with newer bot PRs', async () => {
+  const repo = createTempRepo();
+  try {
+    git(repo.work, 'checkout', '-b', 'pr-301', 'main');
+    fs.writeFileSync(path.join(repo.work, 'server/app.mjs'), 'export const VERSION = "human";\n');
+    git(repo.work, 'commit', '-am', 'Human PR');
+
+    git(repo.work, 'checkout', '-b', 'pr-302', 'main');
+    fs.writeFileSync(path.join(repo.work, 'server/app.mjs'), 'export const VERSION = "keep-open-bot";\n');
+    git(repo.work, 'commit', '-am', 'Keep-open bot PR');
+
+    git(repo.work, 'checkout', '-b', 'pr-303', 'main');
+    fs.writeFileSync(path.join(repo.work, 'server/app.mjs'), 'export const VERSION = "newer-bot";\n');
+    git(repo.work, 'commit', '-am', 'Newer bot PR');
+
+    repo.syncBare({ 301: 'pr-301', 302: 'pr-302', 303: 'pr-303' });
+
+    const { github, state } = createMockGitHub([
+      {
+        number: 301,
+        user: { login: 'human-dev', type: 'User' },
+        created_at: '2026-12-10T00:00:00Z',
+      },
+      {
+        number: 302,
+        user: { login: 'google-labs-stitch[bot]', type: 'Bot' },
+        labels: [LABEL_KEEP_OPEN],
+        created_at: '2026-12-11T00:00:00Z',
+      },
+      {
+        number: 303,
+        user: { login: 'google-labs-stitch[bot]', type: 'Bot' },
+        created_at: '2026-12-12T00:00:00Z',
+      },
+    ]);
+
+    const res = await runConflictTriage({
+      github,
+      remoteUrl: 'unused',
+      baseBranch: 'main',
+      maxOpenBotPrs: 1,
+      eventName: 'push',
+      gitDirOverride: repo.bare,
+    });
+
+    assert.deepEqual(res.supersededPrs, []);
+    assert.deepEqual(res.queueCappedPrs, []);
+    assert.equal(state.prs.get(301).state, 'open');
+    assert.equal(state.prs.get(301).draft, false);
+    assert.equal(state.prs.get(302).state, 'open');
+    assert.equal(state.prs.get(302).draft, false);
+    assert.equal(state.prs.get(303).state, 'open');
+    assert.equal(state.prs.get(303).draft, false);
+  } finally {
+    repo.cleanup();
+  }
+});
+
+test('runStaleBotPrSweep warns inactive unapproved bot PRs, closes after grace period, unstales active PRs, and skips exempt PRs', async () => {
+  const now = Date.parse('2026-12-15T12:00:00Z');
+  const { github, state } = createMockGitHub([
+    // #401: Inactive 6 days, not yet warned -> should be warned and labeled `stale`
+    {
+      number: 401,
+      user: { login: 'google-labs-stitch[bot]', type: 'Bot' },
+      updated_at: '2026-12-09T10:00:00Z',
+    },
+    // #402: Inactive 8 days, warned 3 days ago -> should be closed with audit comment
+    {
+      number: 402,
+      user: { login: 'google-labs-stitch[bot]', type: 'Bot' },
+      labels: [LABEL_STALE],
+      updated_at: '2026-12-07T10:00:00Z',
+      comments: [
+        {
+          id: 1,
+          body: '<!-- conflict-triage-stale:v1 warnedAt=2026-12-12T10:00:00Z -->\nWarning',
+        },
+      ],
+    },
+    // #403: Recently updated (1 day ago) but has stale label -> should remove `stale` label
+    {
+      number: 403,
+      user: { login: 'google-labs-stitch[bot]', type: 'Bot' },
+      labels: [LABEL_STALE],
+      updated_at: '2026-12-14T12:00:00Z',
+    },
+    // #404: Human PR inactive 30 days -> exempt
+    {
+      number: 404,
+      user: { login: 'human-author', type: 'User' },
+      updated_at: '2026-11-15T12:00:00Z',
+    },
+    // #405: Human-approved bot PR inactive 30 days -> exempt
+    {
+      number: 405,
+      user: { login: 'google-labs-stitch[bot]', type: 'Bot' },
+      updated_at: '2026-11-15T12:00:00Z',
+      reviews: [{ user: { login: 'human-reviewer', type: 'User' }, state: 'APPROVED' }],
+    },
+    // #406: Bot PR with keep-open inactive 30 days -> exempt
+    {
+      number: 406,
+      user: { login: 'google-labs-stitch[bot]', type: 'Bot' },
+      labels: [LABEL_KEEP_OPEN],
+      updated_at: '2026-11-15T12:00:00Z',
+    },
+  ]);
+
+  const res = await runStaleBotPrSweep({
+    github,
+    baseBranch: 'main',
+    staleDays: 5,
+    staleGraceDays: 2,
+    now,
+  });
+
+  assert.deepEqual(res.warnedPrs, [401]);
+  assert.deepEqual(res.closedPrs, [402]);
+  assert.deepEqual(res.unstaledPrs, [403]);
+  assert.deepEqual(res.exemptPrs, [404, 405, 406]);
+
+  assert.equal(state.prs.get(401).state, 'open');
+  assert.ok(state.prs.get(401).labels.includes(LABEL_STALE));
+  assert.equal(state.comments.get(401).length, 1);
+  assert.match(state.comments.get(401)[0].body, /Stale Bot Pull Request Warning/);
+
+  assert.equal(state.prs.get(402).state, 'closed');
+  assert.match(state.comments.get(402)[1].body, /Stale Bot Pull Request Closed/);
+  assert.match(state.comments.get(402)[1].body, /branch-cleanup\.yml/);
+
+  assert.equal(state.prs.get(403).state, 'open');
+  assert.ok(!state.prs.get(403).labels.includes(LABEL_STALE));
+
+  assert.equal(state.prs.get(404).state, 'open');
+  assert.equal(state.prs.get(405).state, 'open');
+  assert.equal(state.prs.get(406).state, 'open');
+});
+
+test('buildReviewOrder ranks clean ready PRs deterministically ahead of colliding, conflicted, and draft PRs', () => {
+  const openPrs = [
+    { number: 10, title: 'Draft bot', draft: true },
+    { number: 11, title: 'Direct conflict', draft: false },
+    { number: 12, title: 'Pairwise collision', draft: false },
+    { number: 13, title: 'Clean bot', draft: false },
+    { number: 14, title: 'Clean human', draft: false },
+  ];
+  const simulation = new Map([
+    [10, { directConflicts: [], pairwiseCollisions: [] }],
+    [11, { directConflicts: ['a.js'], pairwiseCollisions: [] }],
+    [12, { directConflicts: [], pairwiseCollisions: [{ prNumber: 99, files: ['b.js'] }] }],
+    [13, { directConflicts: [], pairwiseCollisions: [] }],
+    [14, { directConflicts: [], pairwiseCollisions: [] }],
+  ]);
+  const exemptions = new Map([
+    [10, { exempt: false, reason: null }],
+    [11, { exempt: false, reason: null }],
+    [12, { exempt: false, reason: null }],
+    [13, { exempt: false, reason: null }],
+    [14, { exempt: true, reason: 'human-author' }],
+  ]);
+
+  const order = buildReviewOrder({ openPrs, simulation, exemptions });
+  assert.deepEqual(
+    order.map((e) => e.number),
+    [14, 13, 12, 11, 10],
+  );
+  assert.equal(order[0].status, 'Clean');
+  assert.equal(order[4].status, 'Draft');
+});
+
+test('validateConfig rejects out-of-range numeric thresholds and invalid enum inputs', () => {
+  assert.throws(() => validateConfig({ maxOpenBotPrs: -1 }), /Invalid maxOpenBotPrs/);
+  assert.throws(() => validateConfig({ duplicateOverlapThreshold: 1.5 }), /Invalid duplicateOverlapThreshold/);
+  assert.throws(() => validateConfig({ supersedeAction: 'merge' }), /Invalid supersedeAction/);
+  assert.throws(() => validateConfig({ staleDays: 0 }), /Invalid staleDays/);
+  assert.throws(() => validateConfig({ mode: 'unknown' }), /Invalid mode/);
+
+  const valid = validateConfig({
+    maxOpenPrs: '40',
+    maxOpenBotPrs: '3',
+    maxWorkstreamBotPrs: '1',
+    duplicateOverlapThreshold: '0.6',
+    supersedeAction: 'draft',
+    staleDays: '7',
+    staleGraceDays: '3',
+    mode: 'triage',
+  });
+  assert.equal(valid.maxOpenPrs, 40);
+  assert.equal(valid.maxOpenBotPrs, 3);
+  assert.equal(valid.duplicateOverlapThreshold, 0.6);
+  assert.equal(valid.supersedeAction, 'draft');
 });

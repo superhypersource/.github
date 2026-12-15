@@ -9,6 +9,7 @@
   ],
   "exports": {
     "./tokens.css": "./dist/tokens.css",
+    "./primitives.css": "./dist/primitives.css",
     "./tokens.dtcg.json": "./dist/tokens.dtcg.json",
     "./tailwind.preset.js": "./dist/tailwind.preset.js",
     "./aliases/repostitch.css": "./dist/aliases/repostitch.css",

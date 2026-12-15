@@ -22,6 +22,7 @@ node --test scripts/build-tokens.test.mjs
 Generated outputs (licensed **MIT** for frictionless downstream code adoption):
 
 - `tokens.css` — Canonical `--shs-*` CSS custom properties (plus `-rgb` channel variables for Tailwind opacity utilities).
+- `primitives.css` — Shared MIT-licensed CSS primitive classes (`.shs-tooltip`, `.shs-alert`, `.shs-spinner`, `.shs-select`, `.shs-textarea`, `.shs-checkbox`) backed exclusively by `--shs-*` tokens.
 - `tokens.dtcg.json` — Compiled W3C DTCG JSON artifact.
 - `tailwind.preset.js` — Shared Tailwind CSS preset referencing `--shs-*` variables with zero hardcoded hex duplication.
 - `aliases/{repostitch,hypergit,super-cli,devstack-box}.css` — Per-product accent override layers and backward-compatible CSS variable aliases (`--color-*`, `--hg-*`, `--bg-*`).

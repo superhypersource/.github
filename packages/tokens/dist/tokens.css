@@ -101,6 +101,7 @@
   --shs-typography-font-size-sm: 13px;
   --shs-typography-font-size-xl: 24px;
   --shs-typography-font-size-xs: 12px;
+  --shs-z-index-dropdown: 40;
   --shs-z-index-modal: 50;
   --shs-z-index-sticky: 30;
   --shs-z-index-toast: 70;

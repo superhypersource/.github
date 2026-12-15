@@ -29,6 +29,11 @@ test('design/tokens.dtcg.json validates against W3C DTCG structure and defines a
     'radius.default',
     'typography.fontFamily.sans',
     'typography.fontFamily.mono',
+    'zIndex.sticky',
+    'zIndex.dropdown',
+    'zIndex.modal',
+    'zIndex.tooltip',
+    'zIndex.toast',
   ]) {
     assert.ok(keys.has(required), `Missing required token "${required}"`);
   }
@@ -42,7 +47,17 @@ test('compileArtifacts is deterministic and produces CSS, JSON, Tailwind preset,
 
   assert.ok(first['tokens.css'].includes('--shs-color-surface-void: #09090B;'));
   assert.ok(first['tokens.css'].includes('--shs-color-surface-void-rgb: 9 9 11;'));
+  assert.ok(first['tokens.css'].includes('--shs-z-index-sticky: 30;'));
+  assert.ok(first['tokens.css'].includes('--shs-z-index-dropdown: 40;'));
+  assert.ok(first['tokens.css'].includes('--shs-z-index-modal: 50;'));
+  assert.ok(first['tokens.css'].includes('--shs-z-index-tooltip: 60;'));
+  assert.ok(first['tokens.css'].includes('--shs-z-index-toast: 70;'));
   assert.ok(first['tailwind.preset.js'].includes('var(--shs-color-surface-void-rgb)'));
+  assert.ok(first['tailwind.preset.js'].includes("sticky: 'var(--shs-z-index-sticky)'"));
+  assert.ok(first['tailwind.preset.js'].includes("dropdown: 'var(--shs-z-index-dropdown)'"));
+  assert.ok(first['tailwind.preset.js'].includes("modal: 'var(--shs-z-index-modal)'"));
+  assert.ok(first['tailwind.preset.js'].includes("tooltip: 'var(--shs-z-index-tooltip)'"));
+  assert.ok(first['tailwind.preset.js'].includes("toast: 'var(--shs-z-index-toast)'"));
   assert.ok(!/#[0-9a-fA-F]{6}/.test(first['tailwind.preset.js']), 'Tailwind preset must not hardcode hex literals');
 
   // Product accents

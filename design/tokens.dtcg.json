@@ -256,6 +256,13 @@
       "$description": "Horizontal page container margin"
     }
   },
+  "size": {
+    "$type": "dimension",
+    "targetMin": {
+      "$value": "24px",
+      "$description": "Minimum interactive pointer target size (WCAG 2.2 Level AA SC 2.5.8)"
+    }
+  },
   "radius": {
     "$type": "dimension",
     "xs": {

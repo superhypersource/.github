@@ -31,7 +31,10 @@ jobs:
           node-version: '22'
 
       - name: Run unit and integration tests
-        run: node --test tests/*.test.mjs
+        run: node --test tests/*.test.mjs scripts/build-tokens.test.mjs
+
+      - name: Verify compiled design token artifacts
+        run: node scripts/build-tokens.mjs --check
 
       - name: Validate Merge Queue ruleset manifest (dry-run)
         run: node scripts/configure-merge-queue.mjs --dry-run

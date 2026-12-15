@@ -395,6 +395,17 @@
       }
     }
   },
+  "focus": {
+    "$type": "dimension",
+    "ringWidth": {
+      "$value": "2px",
+      "$description": "Keyboard focus indicator outline width (WCAG 2.2 SC 2.4.13)"
+    },
+    "ringOffset": {
+      "$value": "2px",
+      "$description": "Offset between focused element border and focus indicator outline"
+    }
+  },
   "zIndex": {
     "$type": "number",
     "sticky": {

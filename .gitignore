@@ -9,3 +9,4 @@ Thumbs.db
 *.p12
 *.pfx
 node_modules/
+coverage/

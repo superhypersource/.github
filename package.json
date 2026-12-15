@@ -1,0 +1,15 @@
+{
+  "name": "@superhypersource/dot-github",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Organization hub, reusable workflows, and design tokens for superhypersource",
+  "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "test": "node --test && node scripts/build-tokens.mjs --check",
+    "test:watch": "node --test --watch",
+    "test:coverage": "node --test --experimental-test-coverage"
+  }
+}

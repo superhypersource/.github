@@ -45,7 +45,8 @@ Downstream repositories call versioned workflows from `.github/workflows/`:
   - Inputs: `run-npm-audit` (default `false`), `npm-audit-level` (`low|moderate|high|critical`, default `'critical'`), `node-version` (default `'22'`), `working-directory` (default `'.'`), `validate-workflow-refs` (default `true`), `run-manifesto-check` (default `true`), `run-secret-check` (default `true`), `super-cli-ref` (default `'main'`), `hypergit-ref` (default `'main'`).
 - **`reusable-codeql-v1.yml`** — Shared CodeQL static analysis workflow with job-scoped `security-events: write`.
 - **`reusable-release-v1.yml`** — Shared tag-driven (`v*`) GitHub Release workflow with `SHA256SUMS.txt` and SLSA build provenance attestations.
-- **`reusable-conflict-triage.yml`** — Shared read-only `git merge-tree` conflict triage workflow.
+- **`reusable-conflict-triage.yml`** — Shared read-only `git merge-tree` conflict triage, bot WIP capping, duplicate superseding, and scheduled stale-bot-PR sweep workflow.
+  - Inputs: `base-branch` (default `'main'`), `test-command` (default `'npm test'`), `max-open-prs` (default `50`), `max-open-bot-prs` (default `5`), `max-workstream-bot-prs` (default `1`), `duplicate-overlap-threshold` (default `0.5`), `supersede-action` (`close|draft`, default `'close'`), `stale-days` (default `5`), `stale-grace-days` (default `2`), `bot-authors`, `enable-stale-sweep` (default `true`), `script-ref` (default `'main'`).
 
 ### Versioning & Pinning Guidance
 

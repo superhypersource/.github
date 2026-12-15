@@ -18,6 +18,9 @@ import {
   DEFAULT_CONFIG_PATH,
   applyMergeQueueRulesets,
   buildRulesetPayload,
+  extractWorkflowRunId,
+  hasMergeGroupTrigger,
+  verifyPassingMainChecks,
 } from '../scripts/configure-merge-queue.mjs';
 
 function git(cwd, ...args) {
@@ -343,10 +346,132 @@ test('renderTriageComment never contains force push or rebase commands', () => {
   assert.match(body, /#9/);
 });
 
-test('configure-merge-queue dry-run builds valid ruleset payloads and enforces devstack-box CI preflight', async () => {
+const REPO_ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+
+function extractJobNamesFromWorkflow(workflowPath) {
+  const content = fs.readFileSync(workflowPath, 'utf8');
+  const lines = content.split(/\r?\n/);
+  const jobNames = [];
+  let inJobs = false;
+  let currentJobIndent = null;
+
+  for (const line of lines) {
+    const cleaned = line.replace(/#.*$/, '');
+    if (!cleaned.trim()) continue;
+    const indent = cleaned.length - cleaned.trimStart().length;
+    const trimmed = cleaned.trim();
+
+    if (!inJobs) {
+      if (indent === 0 && /^jobs\s*:/.test(trimmed)) {
+        inJobs = true;
+      }
+      continue;
+    }
+
+    if (indent === 0) break;
+
+    if (currentJobIndent === null) {
+      currentJobIndent = indent;
+    }
+
+    if (indent > currentJobIndent) {
+      const nameMatch = trimmed.match(/^name\s*:\s*['"]?(.+?)['"]?\s*$/);
+      if (nameMatch && indent === currentJobIndent + 2) {
+        jobNames.push(nameMatch[1]);
+      }
+    }
+  }
+
+  return jobNames;
+}
+
+function createPassingPreflightRequest(config, overrides = {}) {
+  const calls = [];
+  const ciYamlWithMergeGroup = [
+    'name: CI',
+    'on:',
+    '  push:',
+    '    branches: [main]',
+    '  pull_request:',
+    '    branches: [main]',
+    '  merge_group:',
+    'permissions:',
+    '  contents: read',
+  ].join('\n');
+
+  const request = async (method, apiPath, body) => {
+    calls.push({ method, apiPath, body });
+
+    const repoMatch = apiPath.match(/^\/repos\/[^/]+\/([^/]+)\/(.+)$/);
+    const repoName = repoMatch ? repoMatch[1] : null;
+    const repoOverride = repoName ? overrides[repoName] || {} : {};
+    const repoConfig = config.repositories.find((r) => r.name === repoName);
+    const ciRunId = repoOverride.ciRunId ?? 9001;
+
+    if (apiPath.includes('/contents/.github/workflows/ci.yml')) {
+      const yaml = repoOverride.ciYaml ?? ciYamlWithMergeGroup;
+      return {
+        encoding: 'base64',
+        content: Buffer.from(yaml, 'utf8').toString('base64'),
+      };
+    }
+
+    if (apiPath.includes('/actions/workflows/ci.yml/runs')) {
+      if (repoOverride.ciWorkflowRuns !== undefined) {
+        return { workflow_runs: repoOverride.ciWorkflowRuns };
+      }
+      return {
+        workflow_runs: [{ id: ciRunId, status: 'completed', conclusion: 'success' }],
+      };
+    }
+
+    if (apiPath.includes('/commits/main/check-runs')) {
+      if (repoOverride.checkRuns !== undefined) {
+        return { check_runs: repoOverride.checkRuns };
+      }
+      const checks = repoConfig ? repoConfig.required_status_checks : [];
+      return {
+        check_runs: checks.map((name, idx) => ({
+          name,
+          status: 'completed',
+          conclusion: 'success',
+          html_url: `https://github.com/superhypersource/${repoName}/actions/runs/${ciRunId}/job/${1000 + idx}`,
+        })),
+      };
+    }
+
+    if (method === 'GET' && apiPath.endsWith('/rulesets')) {
+      return repoOverride.existingRulesets ?? [];
+    }
+
+    if (method === 'POST' && apiPath.endsWith('/rulesets')) {
+      return { id: 42 };
+    }
+
+    if (method === 'PUT' && apiPath.includes('/rulesets/')) {
+      return { id: 42 };
+    }
+
+    return [];
+  };
+
+  return { request, calls };
+}
+
+test('configure-merge-queue dry-run covers all 5 repositories offline with preflight enabled', async () => {
   const config = JSON.parse(fs.readFileSync(DEFAULT_CONFIG_PATH, 'utf8'));
-  const dryResults = await applyMergeQueueRulesets({ config, dryRun: true });
-  assert.equal(dryResults.length, 4);
+  let requestCalled = false;
+  const dryResults = await applyMergeQueueRulesets({
+    config,
+    dryRun: true,
+    request: async () => {
+      requestCalled = true;
+      throw new Error('Offline --dry-run must not invoke GitHub API');
+    },
+  });
+
+  assert.equal(requestCalled, false);
+  assert.equal(dryResults.length, 5);
   assert.deepEqual(
     dryResults.map((r) => r.repository),
     [
@@ -354,8 +479,17 @@ test('configure-merge-queue dry-run builds valid ruleset payloads and enforces d
       'superhypersource/hypergit',
       'superhypersource/super-cli',
       'superhypersource/devstack-box',
+      'superhypersource/.github',
     ],
   );
+
+  for (const repoConfig of config.repositories) {
+    assert.equal(
+      repoConfig.require_passing_main_ci_preflight,
+      true,
+      `Expected require_passing_main_ci_preflight: true on ${repoConfig.name}`,
+    );
+  }
 
   for (const r of dryResults) {
     const ruleTypes = r.payload.rules.map((rule) => rule.type);
@@ -366,27 +500,174 @@ test('configure-merge-queue dry-run builds valid ruleset payloads and enforces d
     assert.equal(rsc.parameters.strict_required_status_checks_policy, true);
   }
 
-  // Preflight blocks devstack-box if `verify` has not passed on main
-  const devstackOnly = {
-    ...config,
-    repositories: config.repositories.filter((r) => r.name === 'devstack-box'),
-  };
-  await assert.rejects(
-    () =>
-      applyMergeQueueRulesets({
-        config: devstackOnly,
-        dryRun: false,
-        request: async (method, apiPath) => {
-          if (apiPath.includes('/check-runs')) {
-            return { check_runs: [{ name: 'verify', status: 'completed', conclusion: 'failure' }] };
-          }
-          return [];
-        },
-      }),
-    /Preflight failed for superhypersource\/devstack-box/,
-  );
-
-  // Verify buildRulesetPayload targets refs/heads/main
   const payload = buildRulesetPayload(config, config.repositories[0]);
   assert.deepEqual(payload.conditions.ref_name.include, ['refs/heads/main']);
+});
+
+test('manifest required status checks align with reusable workflow job names and .github ci.yml', () => {
+  const config = JSON.parse(fs.readFileSync(DEFAULT_CONFIG_PATH, 'utf8'));
+  const nodeReusableJobs = extractJobNamesFromWorkflow(
+    path.join(REPO_ROOT, '.github/workflows/reusable-node-ci-v1.yml'),
+  );
+  const securityReusableJobs = extractJobNamesFromWorkflow(
+    path.join(REPO_ROOT, '.github/workflows/reusable-security-hygiene-v1.yml'),
+  );
+  const dotGithubDirectJobs = extractJobNamesFromWorkflow(
+    path.join(REPO_ROOT, '.github/workflows/ci.yml'),
+  );
+
+  assert.deepEqual(nodeReusableJobs, ['Node / TypeScript verification', 'Rust cargo test']);
+  assert.deepEqual(securityReusableJobs, ['Security & Manifesto Hygiene']);
+  assert.deepEqual(dotGithubDirectJobs, [
+    'Verify conflict-triage and ruleset scripts',
+    'Validate Workflows & Hub Policy',
+  ]);
+
+  const validReusableJobNames = new Set([...nodeReusableJobs, ...securityReusableJobs]);
+  const validCallerJobIds = new Set(['build', 'verify', 'security-hygiene']);
+
+  const repostitch = config.repositories.find((r) => r.name === 'repostitch');
+  assert.ok(repostitch);
+  assert.ok(
+    !repostitch.required_status_checks.includes('build'),
+    'repostitch must not require push-only `build` check from pages.yml',
+  );
+
+  for (const repoConfig of config.repositories) {
+    for (const checkName of repoConfig.required_status_checks) {
+      if (repoConfig.name === '.github' && dotGithubDirectJobs.includes(checkName)) {
+        continue;
+      }
+      const separatorIdx = checkName.indexOf(' / ');
+      assert.ok(
+        separatorIdx > 0,
+        `Check "${checkName}" on ${repoConfig.name} must follow "<caller-job-id> / <reusable-job-name>"`,
+      );
+      const callerJobId = checkName.slice(0, separatorIdx);
+      const reusableJobName = checkName.slice(separatorIdx + 3);
+      assert.ok(
+        validCallerJobIds.has(callerJobId),
+        `Unexpected caller job ID "${callerJobId}" in "${checkName}" on ${repoConfig.name}`,
+      );
+      assert.ok(
+        validReusableJobNames.has(reusableJobName),
+        `Reusable job name "${reusableJobName}" in "${checkName}" not found in reusable workflows`,
+      );
+    }
+  }
+});
+
+test('hasMergeGroupTrigger and extractWorkflowRunId handle workflow YAML and URL formats', () => {
+  assert.equal(hasMergeGroupTrigger('on:\n  push:\n    branches: [main]\n  merge_group:\n'), true);
+  assert.equal(hasMergeGroupTrigger('on: [push, pull_request, merge_group]\n'), true);
+  assert.equal(hasMergeGroupTrigger('on:\n  - push\n  - merge_group\n'), true);
+  assert.equal(hasMergeGroupTrigger('on:\n  push:\n    branches: [main]\n  # merge_group:\n'), false);
+  assert.equal(hasMergeGroupTrigger('on:\n  pull_request:\n    branches: [main]\njobs:\n  merge_group:\n'), false);
+  assert.equal(extractWorkflowRunId('https://github.com/superhypersource/repostitch/actions/runs/123456/job/789'), 123456);
+  assert.equal(extractWorkflowRunId('https://example.com/no-run-id'), null);
+});
+
+test('verifyPassingMainChecks rejects push-only false positives (pages.yml build) and missing merge_group', async () => {
+  const config = JSON.parse(fs.readFileSync(DEFAULT_CONFIG_PATH, 'utf8'));
+
+  // Push-only `build` from pages.yml (run ID 7777) must not satisfy CI preflight (ci.yml run ID 9001)
+  const pagesFalsePositive = createPassingPreflightRequest(config, {
+    repostitch: {
+      ciRunId: 9001,
+      checkRuns: [
+        {
+          name: 'build',
+          status: 'completed',
+          conclusion: 'success',
+          html_url: 'https://github.com/superhypersource/repostitch/actions/runs/7777/job/1',
+        },
+      ],
+    },
+  });
+
+  const pushOnlyRes = await verifyPassingMainChecks({
+    owner: 'superhypersource',
+    repo: 'repostitch',
+    requiredChecks: ['build'],
+    request: pagesFalsePositive.request,
+  });
+  assert.equal(pushOnlyRes.ok, false);
+  assert.equal(pushOnlyRes.missingMergeGroup, false);
+  assert.deepEqual(pushOnlyRes.missingOrFailing, ['build']);
+  assert.deepEqual(pushOnlyRes.nonCiChecks, ['build']);
+
+  // Missing merge_group: trigger in ci.yml fails even when all CI check runs pass
+  const missingTrigger = createPassingPreflightRequest(config, {
+    'super-cli': {
+      ciYaml: 'name: CI\non:\n  pull_request:\n    branches: [main]\n  push:\n    branches: [main]\n',
+    },
+  });
+
+  const superCliConfig = config.repositories.find((r) => r.name === 'super-cli');
+  const triggerRes = await verifyPassingMainChecks({
+    owner: 'superhypersource',
+    repo: 'super-cli',
+    requiredChecks: superCliConfig.required_status_checks,
+    request: missingTrigger.request,
+  });
+  assert.equal(triggerRes.ok, false);
+  assert.equal(triggerRes.missingMergeGroup, true);
+  assert.deepEqual(triggerRes.missingOrFailing, []);
+});
+
+test('two-phase preflight failure on the last repository prevents any POST/PUT mutations on earlier repositories', async () => {
+  const config = JSON.parse(fs.readFileSync(DEFAULT_CONFIG_PATH, 'utf8'));
+  const lastRepo = config.repositories[config.repositories.length - 1];
+  assert.equal(lastRepo.name, '.github');
+
+  const { request, calls } = createPassingPreflightRequest(config, {
+    '.github': {
+      checkRuns: [
+        {
+          name: 'Verify conflict-triage and ruleset scripts',
+          status: 'completed',
+          conclusion: 'failure',
+          html_url: 'https://github.com/superhypersource/.github/actions/runs/9001/job/1',
+        },
+      ],
+    },
+  });
+
+  await assert.rejects(
+    () => applyMergeQueueRulesets({ config, dryRun: false, request }),
+    /Preflight failed for superhypersource\/\.github/,
+  );
+
+  const writeCalls = calls.filter((c) => c.method === 'POST' || c.method === 'PUT');
+  assert.equal(writeCalls.length, 0, `Expected zero POST/PUT calls, got: ${JSON.stringify(writeCalls)}`);
+});
+
+test('two-phase preflight --dry-run --verify-live validates all 5 repos without writing rulesets', async () => {
+  const config = JSON.parse(fs.readFileSync(DEFAULT_CONFIG_PATH, 'utf8'));
+  const { request, calls } = createPassingPreflightRequest(config);
+
+  const results = await applyMergeQueueRulesets({
+    config,
+    dryRun: true,
+    verifyLive: true,
+    request,
+  });
+
+  assert.equal(results.length, 5);
+  for (const r of results) {
+    assert.equal(r.action, 'dry-run');
+    assert.equal(r.preflight.ok, true);
+  }
+  const writeCalls = calls.filter((c) => c.method === 'POST' || c.method === 'PUT');
+  assert.equal(writeCalls.length, 0);
+
+  // Full live apply after all 5 repos pass Phase 1 preflight executes 5 POST calls
+  const applyMock = createPassingPreflightRequest(config);
+  const applied = await applyMergeQueueRulesets({
+    config,
+    dryRun: false,
+    request: applyMock.request,
+  });
+  assert.equal(applied.length, 5);
+  assert.equal(applyMock.calls.filter((c) => c.method === 'POST').length, 5);
 });

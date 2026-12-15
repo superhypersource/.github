@@ -206,6 +206,19 @@ function generateBaseTokensCss(tokens) {
   }
 
   lines.push('}');
+
+  const durationTokens = tokens.filter((token) => token.type === 'duration');
+  if (durationTokens.length > 0) {
+    lines.push('');
+    lines.push('@media (prefers-reduced-motion: reduce) {');
+    lines.push('  :root {');
+    for (const token of durationTokens) {
+      lines.push(`    ${token.cssName}: 0ms;`);
+    }
+    lines.push('  }');
+    lines.push('}');
+  }
+
   lines.push('');
   return lines.join('\n');
 }

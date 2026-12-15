@@ -7,6 +7,7 @@ import test from 'node:test';
 
 import {
   COMMENT_MARKER,
+  DEFAULT_MAX_OPEN_PRS,
   LABEL_MERGE_CONFLICT,
   LABEL_PAIRWISE_COLLISION,
   parseMergeTreeOutput,
@@ -68,6 +69,7 @@ function createMockGitHub(initialPrs) {
     comments: new Map(),
     nextCommentId: 100,
     apiCalls: [],
+    listCommentsCalls: [],
   };
 
   for (const pr of initialPrs) {
@@ -103,6 +105,7 @@ function createMockGitHub(initialPrs) {
       pr.labels = pr.labels.filter((l) => l !== labelName);
     },
     async listComments(prNumber) {
+      state.listCommentsCalls.push(prNumber);
       return state.comments.get(prNumber).map((c) => ({ ...c }));
     },
     async createComment(prNumber, body) {
@@ -282,6 +285,144 @@ test('two sibling PRs editing the same lines both receive pairwise-collision lab
     assert.match(state.comments.get(21)[0].body, /#17/);
     assert.match(state.comments.get(21)[0].body, /src\/SiteHeader\.tsx/);
   } finally {
+    repo.cleanup();
+  }
+});
+
+test('pull_request run reconciles non-colliding siblings with direct conflicts or stale merge-conflict labels while skipping clean unlabeled siblings', async () => {
+  const repo = createTempRepo();
+  try {
+    // PR #11 branches from old main and modifies server/app.mjs (will directly conflict with main)
+    git(repo.work, 'checkout', '-b', 'pr-11', 'main');
+    fs.writeFileSync(
+      path.join(repo.work, 'server/app.mjs'),
+      'export const VERSION = "1.0-pr11";\nexport const PORT = 3000;\n',
+    );
+    git(repo.work, 'commit', '-am', 'PR 11 conflicting change');
+
+    // Advance main on server/app.mjs -> PR #11 now has a direct conflict
+    git(repo.work, 'checkout', 'main');
+    fs.writeFileSync(
+      path.join(repo.work, 'server/app.mjs'),
+      'export const VERSION = "2.0-main";\nexport const PORT = 3000;\n',
+    );
+    git(repo.work, 'commit', '-am', 'main change');
+
+    // PR #10 (triggering PR) is clean and touches src/SiteHeader.tsx
+    git(repo.work, 'checkout', '-b', 'pr-10', 'main');
+    fs.writeFileSync(
+      path.join(repo.work, 'src/SiteHeader.tsx'),
+      'export const title = "RepoStitch Next";\nexport const nav = ["Home"];\n',
+    );
+    git(repo.work, 'commit', '-am', 'PR 10 clean change');
+
+    // PR #12 (non-colliding sibling) is clean against main but carries a stale merge-conflict label
+    git(repo.work, 'checkout', '-b', 'pr-12', 'main');
+    fs.writeFileSync(path.join(repo.work, 'README.md'), '# Test Repo\nResolved docs.\n');
+    git(repo.work, 'commit', '-am', 'PR 12 clean change');
+
+    // PR #13 (clean, unlabeled sibling) touches a brand-new file
+    git(repo.work, 'checkout', '-b', 'pr-13', 'main');
+    fs.writeFileSync(path.join(repo.work, 'NOTES.md'), 'Clean sibling note.\n');
+    git(repo.work, 'add', 'NOTES.md');
+    git(repo.work, 'commit', '-m', 'PR 13 clean sibling');
+
+    repo.syncBare({ 10: 'pr-10', 11: 'pr-11', 12: 'pr-12', 13: 'pr-13' });
+
+    const staleComment = {
+      id: 42,
+      body: `${COMMENT_MARKER}\n### Automated Conflict Triage\n\n⚠️ **Direct merge conflict with \`origin/main\`**`,
+    };
+    const { github, state } = createMockGitHub([
+      { number: 10, title: 'Trigger PR' },
+      { number: 11, title: 'Evicted conflicted sibling' },
+      {
+        number: 12,
+        title: 'Resolved sibling with stale label',
+        labels: [LABEL_MERGE_CONFLICT],
+        comments: [staleComment],
+      },
+      { number: 13, title: 'Clean unlabeled sibling' },
+    ]);
+
+    const res = await runConflictTriage({
+      github,
+      remoteUrl: 'unused',
+      baseBranch: 'main',
+      eventName: 'pull_request',
+      triggerPrNumber: 10,
+      gitDirOverride: repo.bare,
+    });
+
+    assert.deepEqual(res.directConflictPrs, [11]);
+    assert.deepEqual(res.pairwiseCollisionPrs, []);
+
+    // Triggering PR #10 was checked and stays clean
+    assert.ok(state.listCommentsCalls.includes(10));
+    assert.deepEqual(state.prs.get(10).labels, []);
+    assert.equal(state.comments.get(10).length, 0);
+
+    // Non-colliding sibling PR #11 with direct conflict was reconciled
+    assert.ok(state.listCommentsCalls.includes(11));
+    assert.deepEqual(state.prs.get(11).labels, [LABEL_MERGE_CONFLICT]);
+    assert.equal(state.comments.get(11).length, 1);
+    assert.match(state.comments.get(11)[0].body, /server\/app\.mjs/);
+
+    // Non-colliding sibling PR #12 with stale merge-conflict label was cleared
+    assert.ok(state.listCommentsCalls.includes(12));
+    assert.deepEqual(state.prs.get(12).labels, []);
+    assert.equal(state.comments.get(12).length, 1);
+    assert.match(state.comments.get(12)[0].body, /No conflicts detected/);
+
+    // Clean, unlabeled sibling PR #13 was skipped (no listComments API call)
+    assert.ok(!state.listCommentsCalls.includes(13));
+    assert.deepEqual(state.prs.get(13).labels, []);
+    assert.equal(state.comments.get(13).length, 0);
+  } finally {
+    repo.cleanup();
+  }
+});
+
+test('DEFAULT_MAX_OPEN_PRS is 150 and runConflictTriage warns when open PRs reach maxOpenPrs', async () => {
+  assert.equal(DEFAULT_MAX_OPEN_PRS, 150);
+
+  const repo = createTempRepo();
+  const warnings = [];
+  const originalWarn = console.warn;
+  console.warn = (...args) => warnings.push(args.join(' '));
+  try {
+    git(repo.work, 'checkout', '-b', 'pr-1', 'main');
+    fs.writeFileSync(path.join(repo.work, 'README.md'), '# PR 1\n');
+    git(repo.work, 'commit', '-am', 'PR 1');
+
+    git(repo.work, 'checkout', '-b', 'pr-2', 'main');
+    fs.writeFileSync(path.join(repo.work, 'NOTES.md'), 'PR 2\n');
+    git(repo.work, 'add', 'NOTES.md');
+    git(repo.work, 'commit', '-m', 'PR 2');
+
+    repo.syncBare({ 1: 'pr-1', 2: 'pr-2' });
+
+    const { github } = createMockGitHub([
+      { number: 1, title: 'PR 1' },
+      { number: 2, title: 'PR 2' },
+    ]);
+
+    const res = await runConflictTriage({
+      github,
+      remoteUrl: 'unused',
+      baseBranch: 'main',
+      maxOpenPrs: 2,
+      eventName: 'push',
+      gitDirOverride: repo.bare,
+    });
+
+    assert.equal(res.truncated, true);
+    assert.ok(
+      warnings.some((w) => w.includes('max-open-prs') && w.includes('2')),
+      `Expected truncation warning, got: ${JSON.stringify(warnings)}`,
+    );
+  } finally {
+    console.warn = originalWarn;
     repo.cleanup();
   }
 });

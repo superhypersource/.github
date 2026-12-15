@@ -31,10 +31,127 @@ jobs:
           node-version: '22'
 
       - name: Run unit and integration tests
-        run: node --test tests/*.test.mjs
+        id: tests
+        continue-on-error: true
+        env:
+          LOG_DIR: ${{ runner.temp }}/verify-logs
+        run: |
+          mkdir -p "$LOG_DIR"
+          set -o pipefail
+          node --test \
+            --test-reporter=spec --test-reporter-destination=stdout \
+            --test-reporter=./scripts/ci-test-reporter.mjs --test-reporter-destination=stdout \
+            tests/*.test.mjs 2>&1 | tee "$LOG_DIR/tests.log"
 
       - name: Validate Merge Queue ruleset manifest (dry-run)
-        run: node scripts/configure-merge-queue.mjs --dry-run
+        id: rulesets
+        continue-on-error: true
+        env:
+          LOG_DIR: ${{ runner.temp }}/verify-logs
+        run: |
+          mkdir -p "$LOG_DIR"
+          set -o pipefail
+          node scripts/configure-merge-queue.mjs --dry-run 2>&1 | tee "$LOG_DIR/rulesets.log"
+
+      - name: Publish verification summary
+        if: always()
+        env:
+          TESTS_OUTCOME: ${{ steps.tests.outcome }}
+          RULESETS_OUTCOME: ${{ steps.rulesets.outcome }}
+          LOG_DIR: ${{ runner.temp }}/verify-logs
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const path = require("node:path");
+
+            const MAX_EXCERPT_BYTES = 16 * 1024;
+            const MAX_TOTAL_BYTES = 128 * 1024;
+
+            function stripAnsi(text) {
+              return String(text || "").replace(/\x1B\[[0-9;]*[A-Za-z]/g, "");
+            }
+
+            function tailUtf8(text, maxBytes) {
+              const input = String(text || "");
+              if (Buffer.byteLength(input, "utf8") <= maxBytes) return input;
+              const prefix = "... [truncated earlier output]\n";
+              const budget = Math.max(0, maxBytes - Buffer.byteLength(prefix, "utf8"));
+              let start = Math.max(0, input.length - budget);
+              while (start < input.length && Buffer.byteLength(input.slice(start), "utf8") > budget) {
+                start += Math.max(1, Math.floor((Buffer.byteLength(input.slice(start), "utf8") - budget) / 2));
+              }
+              return prefix + input.slice(start);
+            }
+
+            function headUtf8(text, maxBytes) {
+              const input = String(text || "");
+              if (Buffer.byteLength(input, "utf8") <= maxBytes) return input;
+              const suffix = "\n... [summary truncated]";
+              const budget = Math.max(0, maxBytes - Buffer.byteLength(suffix, "utf8"));
+              let end = Math.min(input.length, budget);
+              while (end > 0 && Buffer.byteLength(input.slice(0, end), "utf8") > budget) {
+                end -= Math.max(1, Math.floor((Buffer.byteLength(input.slice(0, end), "utf8") - budget) / 2));
+              }
+              return input.slice(0, end) + suffix;
+            }
+
+            function formatStatus(outcome) {
+              if (outcome === "success") return "Pass";
+              if (outcome === "failure") return "Fail";
+              if (outcome === "cancelled") return "Cancelled";
+              return "Skipped";
+            }
+
+            const steps = [
+              { label: "Unit and integration tests", command: "node --test tests/*.test.mjs", outcome: process.env.TESTS_OUTCOME || "", logFile: "tests.log" },
+              { label: "Merge Queue ruleset manifest (dry-run)", command: "node scripts/configure-merge-queue.mjs --dry-run", outcome: process.env.RULESETS_OUTCOME || "", logFile: "rulesets.log" },
+            ];
+
+            const lines = [
+              "## Hub Verification Summary",
+              "",
+              "| Step | Status | Command |",
+              "| --- | --- | --- |",
+            ];
+
+            const failedSteps = [];
+            for (const step of steps) {
+              const status = formatStatus(step.outcome);
+              lines.push(`| ${step.label} | ${status} | \`${step.command}\` |`);
+              if (step.outcome === "failure" || step.outcome === "cancelled") {
+                failedSteps.push(step);
+              }
+            }
+
+            const logDir = process.env.LOG_DIR || "";
+            if (failedSteps.length > 0) {
+              lines.push("", "### Failure Excerpts", "");
+              for (const step of failedSteps) {
+                const logPath = logDir ? path.join(logDir, step.logFile) : "";
+                let excerpt = "";
+                if (logPath && fs.existsSync(logPath)) {
+                  excerpt = tailUtf8(stripAnsi(fs.readFileSync(logPath, "utf8")).trim(), MAX_EXCERPT_BYTES);
+                }
+                lines.push(`<details open><summary>${step.label} (${step.outcome})</summary>`, "");
+                if (excerpt) {
+                  lines.push("~~~~text", excerpt, "~~~~", "");
+                } else {
+                  lines.push("_No log excerpt captured for this step._", "");
+                }
+                lines.push("</details>", "");
+              }
+            }
+
+            const markdown = headUtf8(lines.join("\n"), MAX_TOTAL_BYTES) + "\n";
+            if (process.env.GITHUB_STEP_SUMMARY) {
+              fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, markdown, "utf8");
+            }
+
+            if (failedSteps.length > 0) {
+              console.error("Verification failed in step(s): " + failedSteps.map((s) => s.label).join(", "));
+              process.exit(1);
+            }
+          '
 
   validate-workflows:
     name: Validate Workflows & Hub Policy

@@ -47,20 +47,47 @@ on:
         description: 'Publish the GitHub Release as a draft'
         required: false
         type: boolean
+        default: true
+      environment:
+        description: 'GitHub Actions environment required for human approval before publishing'
+        required: false
+        type: string
+        default: 'release'
+      publish-npm:
+        description: 'Publish the packed tarball to npm with SLSA provenance'
+        required: false
+        type: boolean
         default: false
+      package-directory:
+        description: 'Working directory containing package.json for tests, build, and npm pack'
+        required: false
+        type: string
+        default: '.'
+      npm-registry-url:
+        description: 'npm registry URL used when publish-npm is true'
+        required: false
+        type: string
+        default: 'https://registry.npmjs.org'
+      npm-access:
+        description: 'npm package access level (public or restricted) when publish-npm is true'
+        required: false
+        type: string
+        default: 'public'
+    secrets:
+      NODE_AUTH_TOKEN:
+        description: 'Optional scoped npm token configured in the protected release environment (omit when using npm OIDC trusted publishing)'
+        required: false
 
 permissions:
   contents: read
 
 jobs:
-  release:
-    name: Build, Attest & Publish GitHub Release
+  build:
+    name: Build & Package Release Artifacts
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
-      contents: write
-      id-token: write
-      attestations: write
+      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -70,21 +97,25 @@ jobs:
         with:
           node-version: ${{ inputs.node-version }}
           cache: ${{ inputs.cache-npm && 'npm' || '' }}
+          cache-dependency-path: ${{ inputs.cache-npm && inputs.package-directory != '.' && format('{0}/package-lock.json', inputs.package-directory) || '' }}
 
       - name: Install dependencies
         if: inputs.install-command != ''
+        working-directory: ${{ inputs.package-directory }}
         env:
           RUN_CMD: ${{ inputs.install-command }}
         run: bash -euo pipefail -c "$RUN_CMD"
 
       - name: Run tests
         if: inputs.test-command != ''
+        working-directory: ${{ inputs.package-directory }}
         env:
           RUN_CMD: ${{ inputs.test-command }}
         run: bash -euo pipefail -c "$RUN_CMD"
 
       - name: Run build
         if: inputs.build-command != ''
+        working-directory: ${{ inputs.package-directory }}
         env:
           RUN_CMD: ${{ inputs.build-command }}
         run: bash -euo pipefail -c "$RUN_CMD"
@@ -92,33 +123,72 @@ jobs:
       - name: Assemble release artifacts and SHA-256 checksums
         env:
           PACKAGE_TARBALL: ${{ inputs.package-tarball }}
+          PACKAGE_DIR: ${{ inputs.package-directory }}
           EXTRA_PATHS: ${{ inputs.extra-artifact-paths }}
         run: |
           set -euo pipefail
-          rm -rf release-artifacts
-          mkdir -p release-artifacts
+          ARTIFACT_DIR="$(pwd)/release-artifacts"
+          rm -rf "$ARTIFACT_DIR"
+          mkdir -p "$ARTIFACT_DIR"
 
           if [ "$PACKAGE_TARBALL" = "true" ]; then
-            npm pack --pack-destination release-artifacts
+            (cd "$PACKAGE_DIR" && npm pack --pack-destination "$ARTIFACT_DIR")
           fi
 
           if [ -n "$EXTRA_PATHS" ]; then
             while IFS= read -r artifact_path; do
               [ -z "$artifact_path" ] && continue
-              cp -R "$artifact_path" release-artifacts/
+              if [ -e "$artifact_path" ]; then
+                cp -R "$artifact_path" "$ARTIFACT_DIR/"
+              elif [ -e "$PACKAGE_DIR/$artifact_path" ]; then
+                cp -R "$PACKAGE_DIR/$artifact_path" "$ARTIFACT_DIR/"
+              else
+                echo "::error::Extra artifact path not found: $artifact_path" >&2
+                exit 1
+              fi
             done <<< "$EXTRA_PATHS"
           fi
 
-          if [ -z "$(ls -A release-artifacts)" ]; then
+          if [ -z "$(ls -A "$ARTIFACT_DIR")" ]; then
             echo "No release artifacts were produced." >&2
             exit 1
           fi
 
           (
-            cd release-artifacts
+            cd "$ARTIFACT_DIR"
             find . -maxdepth 1 -type f ! -name 'SHA256SUMS.txt' -printf '%P\n' | sort | xargs -r sha256sum > SHA256SUMS.txt
           )
-          cat release-artifacts/SHA256SUMS.txt
+          cat "$ARTIFACT_DIR/SHA256SUMS.txt"
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-artifacts
+          path: release-artifacts
+          retention-days: 7
+          if-no-files-found: error
+
+  publish:
+    name: Attest & Publish Release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ${{ inputs.environment }}
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Download release artifacts
+        uses: actions/download-artifact@v7
+        with:
+          name: release-artifacts
+          path: release-artifacts
+
+      - name: Verify SHA-256 checksums
+        run: |
+          set -euo pipefail
+          (cd release-artifacts && sha256sum -c SHA256SUMS.txt)
 
       - name: Generate SLSA build provenance attestation
         if: inputs.generate-provenance
@@ -126,14 +196,59 @@ jobs:
         with:
           subject-path: 'release-artifacts/*'
 
+      - name: Setup Node.js for npm publish
+        if: inputs.publish-npm
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ inputs.node-version }}
+          registry-url: ${{ inputs.npm-registry-url }}
+
+      - name: Publish npm package with provenance
+        if: inputs.publish-npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NODE_AUTH_TOKEN }}
+          NPM_ACCESS: ${{ inputs.npm-access }}
+          NPM_REGISTRY_URL: ${{ inputs.npm-registry-url }}
+        run: |
+          set -euo pipefail
+          case "$NPM_ACCESS" in
+            public|restricted) ;;
+            *)
+              echo "::error::Invalid npm-access '$NPM_ACCESS'. Expected 'public' or 'restricted'." >&2
+              exit 1
+              ;;
+          esac
+
+          case "$NPM_REGISTRY_URL" in
+            https://*) ;;
+            *)
+              echo "::error::Invalid npm-registry-url '$NPM_REGISTRY_URL'. Must start with https://." >&2
+              exit 1
+              ;;
+          esac
+
+          shopt -s nullglob
+          tarballs=(release-artifacts/*.tgz)
+          if [ "${#tarballs[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly 1 npm tarball in release-artifacts/, found ${#tarballs[@]}." >&2
+            exit 1
+          fi
+
+          if [ -z "${NODE_AUTH_TOKEN:-}" ]; then
+            unset NODE_AUTH_TOKEN
+          fi
+
+          npm publish "${tarballs[0]}" --provenance --access "$NPM_ACCESS" --registry "$NPM_REGISTRY_URL"
+
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
+          GITHUB_REPO: ${{ github.repository }}
           TAG_NAME: ${{ github.ref_name }}
           IS_DRAFT: ${{ inputs.draft }}
         run: |
           set -euo pipefail
-          args=(release create "$TAG_NAME" release-artifacts/* --title "$TAG_NAME" --generate-notes --verify-tag)
+          args=(release create "$TAG_NAME" release-artifacts/* --repo "$GITHUB_REPO" --title "$TAG_NAME" --generate-notes --verify-tag)
           if [ "$IS_DRAFT" = "true" ]; then
             args+=(--draft)
           fi

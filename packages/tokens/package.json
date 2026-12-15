@@ -16,7 +16,9 @@
     "./aliases/super-cli.css": "./dist/aliases/super-cli.css",
     "./aliases/devstack-box.css": "./dist/aliases/devstack-box.css",
     "./static/super-cli.tokens.css": "./dist/static/super-cli.tokens.css",
-    "./static/devstack-box.tokens.css": "./dist/static/devstack-box.tokens.css"
+    "./static/devstack-box.tokens.css": "./dist/static/devstack-box.tokens.css",
+    "./aria-widgets.js": "./dist/aria-widgets.js",
+    "./aria-widgets.contract.json": "./dist/aria-widgets.contract.json"
   },
   "files": [
     "dist"

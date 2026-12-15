@@ -18,8 +18,10 @@ This repository defines the public GitHub organization profile, Manifesto, and s
 # Validate workflow and Dependabot YAML syntax
 ruby -ryaml -e 'Dir.glob(".github/**/*.yml").each { |p| YAML.safe_load(File.read(p), aliases: true); puts "OK: #{p}" }'
 
-# Run conflict-triage tests and ruleset manifest dry-run
+# Run conflict-triage tests, token checks, and ruleset manifest dry-run
 node --test tests/*.test.mjs
+node scripts/build-tokens.mjs --check
+node --test scripts/build-tokens.test.mjs
 node scripts/configure-merge-queue.mjs --dry-run
 
 # Run Manifesto & secret checks (using sibling super-cli and hypergit checkouts)
@@ -39,8 +41,8 @@ node ../hypergit/dist-cli/cli/hypergit.js secret-check --repo .
 
 Downstream repositories call versioned workflows from `.github/workflows/`:
 
-- **`reusable-node-ci-v1.yml`** — Shared Node/TypeScript (and optional Rust) CI pipeline.
-  - Inputs: `node-version` (default `'22'`), `install-command` (default `'npm ci'`), `cache-npm` (default `true`), `typecheck-command` (default `''`), `test-command` (default `'npm test'`), `build-command` (default `''`), `extra-verify-command` (default `''`), `upload-dist-artifact` (default `false`), `dist-path` (default `'dist'`), `run-rust-tests` (default `false`), `rust-working-directory` (default `'rust'`).
+- **`reusable-node-ci-v1.yml`** — Shared Node/TypeScript (and optional Rust / design-system) CI pipeline.
+  - Inputs: `node-version` (default `'22'`), `install-command` (default `'npm ci'`), `cache-npm` (default `true`), `typecheck-command` (default `''`), `test-command` (default `'npm test'`), `build-command` (default `''`), `extra-verify-command` (default `''`), `upload-dist-artifact` (default `false`), `dist-path` (default `'dist'`), `run-rust-tests` (default `false`), `rust-working-directory` (default `'rust'`), `run-design-system-verify` (default `false`), `design-tokens-map` (default `''`), `check-hardcoded-hex` (default `false`), `hex-allowlist` (default `''`), `design-system-ref` (default `'main'`).
 - **`reusable-security-hygiene-v1.yml`** — Gitleaks secret scan, tracked `.env` file check (allowing `.env.example`, `.env.sample`, `.env.template`), personal machine path check, reusable workflow reference validation, optional `npm audit --omit=optional`, Manifesto (`super doctor` + `super scan`) gates, and `hypergit secret-check`.
   - Inputs: `run-npm-audit` (default `false`), `npm-audit-level` (`low|moderate|high|critical`, default `'critical'`), `node-version` (default `'22'`), `working-directory` (default `'.'`), `validate-workflow-refs` (default `true`), `run-manifesto-check` (default `true`), `run-secret-check` (default `true`), `super-cli-ref` (default `'main'`), `hypergit-ref` (default `'main'`).
 - **`reusable-codeql-v1.yml`** — Shared CodeQL static analysis workflow with job-scoped `security-events: write`.

@@ -17,7 +17,7 @@ on:
         description: 'Maximum number of open pull requests to evaluate'
         required: false
         type: number
-        default: 50
+        default: 150
       script-ref:
         description: 'Ref of superhypersource/.github to load conflict-triage.mjs from'
         required: false

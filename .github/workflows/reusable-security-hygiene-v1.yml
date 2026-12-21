@@ -17,7 +17,7 @@ on:
         description: 'Minimum npm audit severity threshold that fails the job (low, moderate, high, critical)'
         required: false
         type: string
-        default: 'critical'
+        default: 'high'
       working-directory:
         description: 'Working directory within the repository for npm audit'
         required: false

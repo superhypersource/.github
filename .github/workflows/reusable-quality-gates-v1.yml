@@ -1,0 +1,269 @@
+name: Reusable Quality Gates — Playwright, axe-core & Budgets (v1)
+
+on:
+  workflow_call:
+    inputs:
+      node-version:
+        description: Node.js version to install
+        required: false
+        type: string
+        default: '22'
+      working-directory:
+        description: Working directory within the repository
+        required: false
+        type: string
+        default: '.'
+      install-command:
+        description: Dependency installation command (leave empty for zero-dependency repos)
+        required: false
+        type: string
+        default: 'npm ci'
+      cache-npm:
+        description: Enable npm cache in actions/setup-node
+        required: false
+        type: boolean
+        default: true
+      build-command:
+        description: Optional build command required before browser or budget checks
+        required: false
+        type: string
+        default: ''
+      run-e2e:
+        description: Whether to run headless Playwright E2E browser journeys
+        required: false
+        type: boolean
+        default: false
+      e2e-command:
+        description: Command to execute Playwright E2E tests when run-e2e is true
+        required: false
+        type: string
+        default: ''
+      run-axe:
+        description: Whether to run @axe-core/playwright WCAG 2.2 AA accessibility scans
+        required: false
+        type: boolean
+        default: false
+      axe-command:
+        description: Command to execute axe-core Playwright scans when run-axe is true
+        required: false
+        type: string
+        default: ''
+      playwright-browsers:
+        description: Playwright browser to install and cache (chromium, firefox, webkit, or all)
+        required: false
+        type: string
+        default: 'chromium'
+      e2e-artifact-paths:
+        description: Newline-delimited paths for Playwright traces, reports, and axe violation outputs uploaded on failure
+        required: false
+        type: string
+        default: |
+          playwright-report
+          test-results
+      run-bundle-budget:
+        description: Whether to run entry bundle byte ceiling checks
+        required: false
+        type: boolean
+        default: false
+      bundle-budget-command:
+        description: Command to enforce hard bundle byte caps when run-bundle-budget is true
+        required: false
+        type: string
+        default: ''
+      run-latency-budget:
+        description: Whether to run repeatable API, CLI, or MCP latency budget checks
+        required: false
+        type: boolean
+        default: false
+      latency-budget-command:
+        description: Command to enforce p95 latency budgets when run-latency-budget is true
+        required: false
+        type: string
+        default: ''
+      budget-artifact-paths:
+        description: Newline-delimited paths for bundle and latency budget diagnostic reports uploaded on failure
+        required: false
+        type: string
+        default: 'test-results/budgets'
+      artifact-name-prefix:
+        description: Prefix for uploaded diagnostic artifact names
+        required: false
+        type: string
+        default: 'quality-gates'
+
+permissions:
+  contents: read
+
+jobs:
+  browser-quality:
+    name: Browser E2E & WCAG 2.2 AA (Playwright + axe-core)
+    if: ${{ inputs.run-e2e || inputs.run-axe }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ inputs.node-version }}
+          cache: ${{ inputs.cache-npm && 'npm' || '' }}
+
+      - name: Validate Playwright browser input
+        env:
+          PLAYWRIGHT_BROWSERS: ${{ inputs.playwright-browsers }}
+        run: |
+          set -euo pipefail
+          case "$PLAYWRIGHT_BROWSERS" in
+            chromium|firefox|webkit|all) ;;
+            *)
+              echo "::error::Invalid playwright-browsers '$PLAYWRIGHT_BROWSERS'. Expected one of: chromium, firefox, webkit, all."
+              exit 1
+              ;;
+          esac
+
+      - name: Install dependencies
+        if: ${{ inputs.install-command != '' }}
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          COMMAND: ${{ inputs.install-command }}
+        run: bash -euo pipefail -c "$COMMAND"
+
+      - name: Detect Playwright version for browser cache key
+        id: playwright-version
+        working-directory: ${{ inputs.working-directory }}
+        run: |
+          set -euo pipefail
+          PW_VERSION="$(node -e '
+            const fs = require("node:fs");
+            for (const candidate of [
+              "node_modules/playwright-core/package.json",
+              "node_modules/@playwright/test/package.json"
+            ]) {
+              if (fs.existsSync(candidate)) {
+                const pkg = JSON.parse(fs.readFileSync(candidate, "utf8"));
+                if (pkg.version) {
+                  process.stdout.write(String(pkg.version));
+                  process.exit(0);
+                }
+              }
+            }
+            process.stdout.write("unpinned");
+          ')"
+          echo "version=${PW_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Detected Playwright version: ${PW_VERSION}"
+
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ steps.playwright-version.outputs.version }}-${{ inputs.playwright-browsers }}
+
+      - name: Install Playwright browsers and system dependencies
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          PLAYWRIGHT_BROWSERS: ${{ inputs.playwright-browsers }}
+          CACHE_HIT: ${{ steps.playwright-cache.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          if [ "$PLAYWRIGHT_BROWSERS" = "all" ]; then
+            if [ "$CACHE_HIT" = "true" ]; then
+              npx playwright install-deps
+            else
+              npx playwright install --with-deps
+            fi
+          else
+            if [ "$CACHE_HIT" = "true" ]; then
+              npx playwright install-deps "$PLAYWRIGHT_BROWSERS"
+            else
+              npx playwright install --with-deps "$PLAYWRIGHT_BROWSERS"
+            fi
+          fi
+
+      - name: Build application
+        if: ${{ inputs.build-command != '' }}
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          COMMAND: ${{ inputs.build-command }}
+        run: bash -euo pipefail -c "$COMMAND"
+
+      - name: Run Playwright E2E smoke journeys
+        if: ${{ inputs.run-e2e && inputs.e2e-command != '' }}
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          COMMAND: ${{ inputs.e2e-command }}
+          CI: 'true'
+        run: bash -euo pipefail -c "$COMMAND"
+
+      - name: Run axe-core WCAG 2.2 AA accessibility audit
+        if: ${{ inputs.run-axe && inputs.axe-command != '' }}
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          COMMAND: ${{ inputs.axe-command }}
+          CI: 'true'
+        run: bash -euo pipefail -c "$COMMAND"
+
+      - name: Upload Playwright traces and axe violation reports on failure
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ inputs.artifact-name-prefix }}-browser-diagnostics
+          path: ${{ inputs.e2e-artifact-paths }}
+          retention-days: 7
+          if-no-files-found: ignore
+
+  budget-quality:
+    name: Bundle & Latency Budgets
+    if: ${{ inputs.run-bundle-budget || inputs.run-latency-budget }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ inputs.node-version }}
+          cache: ${{ inputs.cache-npm && 'npm' || '' }}
+
+      - name: Install dependencies
+        if: ${{ inputs.install-command != '' }}
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          COMMAND: ${{ inputs.install-command }}
+        run: bash -euo pipefail -c "$COMMAND"
+
+      - name: Build application
+        if: ${{ inputs.build-command != '' }}
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          COMMAND: ${{ inputs.build-command }}
+        run: bash -euo pipefail -c "$COMMAND"
+
+      - name: Enforce bundle byte budget
+        if: ${{ inputs.run-bundle-budget && inputs.bundle-budget-command != '' }}
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          COMMAND: ${{ inputs.bundle-budget-command }}
+          CI: 'true'
+        run: bash -euo pipefail -c "$COMMAND"
+
+      - name: Enforce latency budget
+        if: ${{ inputs.run-latency-budget && inputs.latency-budget-command != '' }}
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          COMMAND: ${{ inputs.latency-budget-command }}
+          CI: 'true'
+        run: bash -euo pipefail -c "$COMMAND"
+
+      - name: Upload budget diagnostic reports on failure
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ inputs.artifact-name-prefix }}-budget-diagnostics
+          path: ${{ inputs.budget-artifact-paths }}
+          retention-days: 7
+          if-no-files-found: ignore

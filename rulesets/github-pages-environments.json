@@ -1,0 +1,13 @@
+{
+  "organization": "superhypersource",
+  "environment_name": "github-pages",
+  "allowed_branch": "main",
+  "required_reviewer_teams": ["maintainers"],
+  "prevent_self_review": true,
+  "repositories": [
+    "devstack-box",
+    "hypergit",
+    "repostitch",
+    "super-cli"
+  ]
+}

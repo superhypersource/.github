@@ -14,19 +14,27 @@
   },
   "repositories": [
     {
+      "name": ".github",
+      "required_status_checks": [
+        "Verify conflict-triage and ruleset scripts",
+        "security-hygiene"
+      ],
+      "require_passing_main_ci_preflight": true
+    },
+    {
       "name": "repostitch",
       "required_status_checks": ["build", "security-hygiene"],
-      "require_passing_main_ci_preflight": false
+      "require_passing_main_ci_preflight": true
     },
     {
       "name": "hypergit",
-      "required_status_checks": ["typescript-and-cli", "rust-core"],
-      "require_passing_main_ci_preflight": false
+      "required_status_checks": ["node-checks", "rust-tests"],
+      "require_passing_main_ci_preflight": true
     },
     {
       "name": "super-cli",
       "required_status_checks": ["verify"],
-      "require_passing_main_ci_preflight": false
+      "require_passing_main_ci_preflight": true
     },
     {
       "name": "devstack-box",

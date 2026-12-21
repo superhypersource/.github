@@ -1,0 +1,14 @@
+# Default reviewers by area. Keep this small and current.
+# See https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
+
+* @superhypersource/maintainers
+
+# Shared workflows, rulesets, and security policies require security review.
+/.github/ @superhypersource/maintainers @superhypersource/security
+/rulesets/ @superhypersource/maintainers @superhypersource/security
+/scripts/ @superhypersource/maintainers @superhypersource/security
+/SECURITY.md @superhypersource/security
+
+# Open-design identity and canonical design tokens.
+/design/ @superhypersource/design
+/packages/tokens/ @superhypersource/design

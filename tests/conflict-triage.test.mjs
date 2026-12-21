@@ -19,6 +19,11 @@ import {
   applyMergeQueueRulesets,
   buildRulesetPayload,
 } from '../scripts/configure-merge-queue.mjs';
+import {
+  DEFAULT_PAGES_ENV_CONFIG_PATH,
+  applyPagesEnvironments,
+  buildPagesEnvironmentPayload,
+} from '../scripts/configure-pages-environments.mjs';
 
 function git(cwd, ...args) {
   return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
@@ -343,13 +348,14 @@ test('renderTriageComment never contains force push or rebase commands', () => {
   assert.match(body, /#9/);
 });
 
-test('configure-merge-queue dry-run builds valid ruleset payloads and enforces devstack-box CI preflight', async () => {
+test('configure-merge-queue dry-run builds valid hardened ruleset payloads for all five repos and enforces CI preflight', async () => {
   const config = JSON.parse(fs.readFileSync(DEFAULT_CONFIG_PATH, 'utf8'));
   const dryResults = await applyMergeQueueRulesets({ config, dryRun: true });
-  assert.equal(dryResults.length, 4);
+  assert.equal(dryResults.length, 5);
   assert.deepEqual(
     dryResults.map((r) => r.repository),
     [
+      'superhypersource/.github',
       'superhypersource/repostitch',
       'superhypersource/hypergit',
       'superhypersource/super-cli',
@@ -357,11 +363,37 @@ test('configure-merge-queue dry-run builds valid ruleset payloads and enforces d
     ],
   );
 
+  // Verify every repository enforces CI preflight on main
+  for (const repoConfig of config.repositories) {
+    assert.equal(repoConfig.require_passing_main_ci_preflight, true);
+  }
+
+  // Verify .github and hypergit required status checks
+  const dotGithub = config.repositories.find((r) => r.name === '.github');
+  assert.deepEqual(dotGithub.required_status_checks, [
+    'Verify conflict-triage and ruleset scripts',
+    'security-hygiene',
+  ]);
+  const hypergit = config.repositories.find((r) => r.name === 'hypergit');
+  assert.deepEqual(hypergit.required_status_checks, ['node-checks', 'rust-tests']);
+
   for (const r of dryResults) {
     const ruleTypes = r.payload.rules.map((rule) => rule.type);
+    assert.ok(ruleTypes.includes('deletion'));
     assert.ok(ruleTypes.includes('non_fast_forward'));
+    assert.ok(ruleTypes.includes('pull_request'));
     assert.ok(ruleTypes.includes('required_status_checks'));
     assert.ok(ruleTypes.includes('merge_queue'));
+
+    const prRule = r.payload.rules.find((rule) => rule.type === 'pull_request');
+    assert.deepEqual(prRule.parameters, {
+      required_approving_review_count: 1,
+      dismiss_stale_reviews_on_push: true,
+      require_code_owner_review: true,
+      require_last_push_approval: true,
+      required_review_thread_resolution: true,
+    });
+
     const rsc = r.payload.rules.find((rule) => rule.type === 'required_status_checks');
     assert.equal(rsc.parameters.strict_required_status_checks_policy, true);
   }
@@ -389,4 +421,63 @@ test('configure-merge-queue dry-run builds valid ruleset payloads and enforces d
   // Verify buildRulesetPayload targets refs/heads/main
   const payload = buildRulesetPayload(config, config.repositories[0]);
   assert.deepEqual(payload.conditions.ref_name.include, ['refs/heads/main']);
+});
+
+test('configure-pages-environments builds reviewer-gated main-only environment payloads for all four web repos', async () => {
+  const config = JSON.parse(fs.readFileSync(DEFAULT_PAGES_ENV_CONFIG_PATH, 'utf8'));
+  const dryResults = await applyPagesEnvironments({ config, dryRun: true });
+  assert.equal(dryResults.length, 4);
+  assert.deepEqual(
+    dryResults.map((r) => r.repository),
+    [
+      'superhypersource/devstack-box',
+      'superhypersource/hypergit',
+      'superhypersource/repostitch',
+      'superhypersource/super-cli',
+    ],
+  );
+
+  for (const r of dryResults) {
+    assert.equal(r.environment, 'github-pages');
+    assert.equal(r.allowed_branch, 'main');
+    assert.equal(r.payload.prevent_self_review, true);
+    assert.deepEqual(r.payload.deployment_branch_policy, {
+      protected_branches: false,
+      custom_branch_policies: true,
+    });
+    assert.ok(r.payload.reviewers.length >= 1);
+  }
+
+  const calls = [];
+  const liveResults = await applyPagesEnvironments({
+    config: { ...config, repositories: ['repostitch'] },
+    dryRun: false,
+    request: async (method, apiPath, body) => {
+      calls.push({ method, apiPath, body });
+      if (apiPath === '/orgs/superhypersource/teams/maintainers') {
+        return { id: 4242, slug: 'maintainers' };
+      }
+      if (apiPath.endsWith('/deployment-branch-policies') && method === 'GET') {
+        return { branch_policies: [] };
+      }
+      return {};
+    },
+  });
+
+  assert.equal(liveResults.length, 1);
+  assert.equal(liveResults[0].action, 'configured');
+  assert.equal(liveResults[0].branch_policy_action, 'created');
+  assert.deepEqual(
+    calls.map((c) => `${c.method} ${c.apiPath}`),
+    [
+      'GET /orgs/superhypersource/teams/maintainers',
+      'PUT /repos/superhypersource/repostitch/environments/github-pages',
+      'GET /repos/superhypersource/repostitch/environments/github-pages/deployment-branch-policies',
+      'POST /repos/superhypersource/repostitch/environments/github-pages/deployment-branch-policies',
+    ],
+  );
+  assert.deepEqual(
+    buildPagesEnvironmentPayload(config, [{ type: 'Team', id: 4242 }]).reviewers,
+    [{ type: 'Team', id: 4242 }],
+  );
 });

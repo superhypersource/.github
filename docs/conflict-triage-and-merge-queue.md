@@ -1,6 +1,6 @@
 # Automated Conflict Triage & GitHub Merge Queue
 
-This document describes the organization-wide conflict triage workflow and GitHub Merge Queue configuration for `superhypersource` repositories (`repostitch`, `hypergit`, `super-cli`, and `devstack-box`).
+This document describes the organization-wide conflict triage workflow, GitHub Merge Queue rulesets, and `github-pages` environment gates for `superhypersource` repositories (`.github`, `repostitch`, `hypergit`, `super-cli`, and `devstack-box`).
 
 ## 1. Reusable Conflict Triage Workflow
 
@@ -39,9 +39,9 @@ Always use a standard merge commit and normal `git push`. Never rewrite branch h
 
 ## 3. Enabling GitHub Merge Queue & Branch Protection
 
-All four repositories' `.github/workflows/ci.yml` workflows include the `merge_group:` trigger so GitHub Merge Queue validates combined commits before merging into `main`.
+All five repositories' `.github/workflows/ci.yml` workflows include the `merge_group:` trigger so GitHub Merge Queue validates combined commits before merging into `main`. The `main-branch-protection-and-merge-queue` ruleset requires at least one approving review, code owner review, stale review dismissal on push, last push approval, and review thread resolution.
 
-To apply or update the `main` branch protection and Merge Queue ruleset across all four repositories idempotently:
+To apply or update the `main` branch protection and Merge Queue ruleset across all five repositories idempotently:
 
 ```bash
 # Preview the ruleset payloads without mutating GitHub:
@@ -51,4 +51,16 @@ node scripts/configure-merge-queue.mjs --dry-run
 GITHUB_TOKEN=<admin-token> node scripts/configure-merge-queue.mjs
 ```
 
-The script automatically verifies that `devstack-box` has a passing `verify` check run on `main` before enforcing required status checks in its Merge Queue ruleset.
+The script automatically verifies that all five repositories have passing required check runs on `main` before enforcing required status checks in their Merge Queue rulesets.
+
+## 4. Configuring `github-pages` Environment Gates
+
+To require human reviewer approval (`@superhypersource/maintainers`) and restrict `github-pages` deployments to `main` across `devstack-box`, `hypergit`, `repostitch`, and `super-cli`:
+
+```bash
+# Preview environment payloads without mutating GitHub:
+node scripts/configure-pages-environments.mjs --dry-run
+
+# Apply environment gates using an org/repo admin token:
+GITHUB_TOKEN=<admin-token> node scripts/configure-pages-environments.mjs
+```

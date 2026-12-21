@@ -102,5 +102,4 @@ code, pre, .font-mono {
 
 .shs-input:focus {
   border-color: var(--shs-color-accent-focus);
-  outline: none;
 }

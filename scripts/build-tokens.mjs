@@ -63,15 +63,163 @@ function toKebabCase(segment) {
     .toLowerCase();
 }
 
-function hexToRgbChannels(hex) {
+function parseHexRgb(hex) {
   if (typeof hex !== 'string') return null;
   const match = /^#([0-9a-fA-F]{6})$/.exec(hex.trim());
   if (!match) return null;
   const intVal = Number.parseInt(match[1], 16);
-  const r = (intVal >> 16) & 255;
-  const g = (intVal >> 8) & 255;
-  const b = intVal & 255;
-  return `${r} ${g} ${b}`;
+  return {
+    r: (intVal >> 16) & 255,
+    g: (intVal >> 8) & 255,
+    b: intVal & 255,
+  };
+}
+
+function hexToRgbChannels(hex) {
+  const rgb = parseHexRgb(hex);
+  if (!rgb) return null;
+  return `${rgb.r} ${rgb.g} ${rgb.b}`;
+}
+
+export function computeRelativeLuminance(hex) {
+  const rgb = parseHexRgb(hex);
+  if (!rgb) {
+    throw new Error(`Invalid 6-digit hex color for luminance calculation: "${hex}"`);
+  }
+  const linearize = (channel) => {
+    const srgb = channel / 255;
+    return srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * linearize(rgb.r) + 0.7152 * linearize(rgb.g) + 0.0722 * linearize(rgb.b);
+}
+
+export function computeContrastRatio(foregroundHex, backgroundHex) {
+  const l1 = computeRelativeLuminance(foregroundHex);
+  const l2 = computeRelativeLuminance(backgroundHex);
+  const lighter = Math.max(l1, l2);
+  const darker = Math.min(l1, l2);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+const WCAG_TEXT_MIN_RATIO = 4.5;
+const WCAG_BORDER_MIN_RATIO = 3.0;
+
+const REQUIRED_OBSIDIAN_SURFACES = [
+  'color.surface.void',
+  'color.surface.base',
+  'color.surface.muted',
+  'color.surface.card',
+  'color.surface.elevated',
+];
+
+const REQUIRED_LIGHT_TEXT_TOKENS = [
+  'color.text.primary',
+  'color.text.onSurface',
+  'color.text.secondary',
+  'color.text.muted',
+  'color.text.dim',
+];
+
+const REQUIRED_BORDER_TOKENS = [
+  'color.border.subtle',
+  'color.border.default',
+  'color.border.strong',
+  'color.border.hover',
+];
+
+const SEMANTIC_ON_PAIRS = [
+  ['color.accent.onPrimary', 'color.accent.primary', WCAG_TEXT_MIN_RATIO],
+  ['color.accent.onPrimarySoft', 'color.accent.primarySoft', WCAG_TEXT_MIN_RATIO],
+  ['color.accent.onSecondary', 'color.accent.secondary', WCAG_TEXT_MIN_RATIO],
+  ['color.accent.onSecondarySoft', 'color.accent.secondarySoft', WCAG_TEXT_MIN_RATIO],
+  ['color.status.onSuccess', 'color.status.success', WCAG_TEXT_MIN_RATIO],
+  ['color.status.onWarning', 'color.status.warning', WCAG_TEXT_MIN_RATIO],
+  ['color.status.onError', 'color.status.error', WCAG_TEXT_MIN_RATIO],
+];
+
+export function validateWcagContrast(tokens, products = {}) {
+  const byKey = new Map(tokens.map((t) => [t.key, t]));
+  const failures = [];
+  let checkedPairs = 0;
+
+  function checkPair(fgLabel, fgHex, bgLabel, bgHex, minRatio, criterion) {
+    if (!parseHexRgb(fgHex) || !parseHexRgb(bgHex)) {
+      failures.push(`${fgLabel} (${fgHex}) on ${bgLabel} (${bgHex}): expected 6-digit hex colors`);
+      return;
+    }
+    checkedPairs += 1;
+    const ratio = computeContrastRatio(fgHex, bgHex);
+    if (ratio < minRatio) {
+      failures.push(
+        `${fgLabel} (${fgHex}) on ${bgLabel} (${bgHex}) = ${ratio.toFixed(2)}:1 < ${minRatio.toFixed(1)}:1 (${criterion})`
+      );
+    }
+  }
+
+  for (const surfaceKey of REQUIRED_OBSIDIAN_SURFACES) {
+    const surface = byKey.get(surfaceKey);
+    if (!surface) {
+      failures.push(`Missing required obsidian surface token: "${surfaceKey}"`);
+      continue;
+    }
+
+    for (const textKey of REQUIRED_LIGHT_TEXT_TOKENS) {
+      const text = byKey.get(textKey);
+      if (!text) {
+        failures.push(`Missing required text token: "${textKey}"`);
+        continue;
+      }
+      checkPair(textKey, text.value, surfaceKey, surface.value, WCAG_TEXT_MIN_RATIO, 'WCAG 1.4.3');
+    }
+
+    for (const borderKey of REQUIRED_BORDER_TOKENS) {
+      const border = byKey.get(borderKey);
+      if (!border) {
+        failures.push(`Missing required border token: "${borderKey}"`);
+        continue;
+      }
+      checkPair(borderKey, border.value, surfaceKey, surface.value, WCAG_BORDER_MIN_RATIO, 'WCAG 1.4.11');
+    }
+  }
+
+  for (const [fgKey, bgKey, minRatio] of SEMANTIC_ON_PAIRS) {
+    const fg = byKey.get(fgKey);
+    const bg = byKey.get(bgKey);
+    if (!fg || !bg) {
+      failures.push(`Missing required semantic contrast pair: "${fgKey}" on "${bgKey}"`);
+      continue;
+    }
+    checkPair(fgKey, fg.value, bgKey, bg.value, minRatio, 'WCAG 1.4.3');
+  }
+
+  for (const [productKey, productDef] of Object.entries(products).sort(([a], [b]) => a.localeCompare(b))) {
+    const accent = productDef?.accent || {};
+    for (const [fgProp, bgProp] of [
+      ['onPrimary', 'primary'],
+      ['onPrimarySoft', 'primarySoft'],
+      ['onSecondary', 'secondary'],
+      ['onSecondarySoft', 'secondarySoft'],
+    ]) {
+      const fgVal = accent[fgProp];
+      const bgVal = accent[bgProp];
+      if (parseHexRgb(fgVal) && parseHexRgb(bgVal)) {
+        checkPair(
+          `${productKey}.accent.${fgProp}`,
+          fgVal,
+          `${productKey}.accent.${bgProp}`,
+          bgVal,
+          WCAG_TEXT_MIN_RATIO,
+          'WCAG 1.4.3'
+        );
+      }
+    }
+  }
+
+  if (failures.length > 0) {
+    throw new Error(`WCAG 2.2 AA contrast validation failed (${failures.length} issue(s)):\n- ${failures.join('\n- ')}`);
+  }
+
+  return { checkedPairs };
 }
 
 function getByPath(root, dotPath) {
@@ -307,6 +455,7 @@ function generateHypergitAliasCss(productDef) {
     '',
     '  --hg-border-subtle: var(--shs-color-border-subtle);',
     '  --hg-border-default: var(--shs-color-border-strong);',
+    '  --hg-border-hover: var(--shs-color-border-hover);',
     '  --hg-border-focus: var(--shs-color-accent-focus);',
     '',
     '  --hg-glow-cyan: 0 0 14px rgb(var(--shs-color-accent-primary-rgb) / 0.25);',
@@ -572,6 +721,8 @@ export function compileArtifacts(doc) {
       throw new Error(`Missing product accent configuration for "${product}" in $extensions.`);
     }
   }
+
+  validateWcagContrast(tokens, products);
 
   const baseCss = generateBaseTokensCss(tokens);
   const dtcgJson = `${JSON.stringify(doc, null, 2)}\n`;

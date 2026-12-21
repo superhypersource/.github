@@ -114,11 +114,11 @@
         "$description": "Secondary supporting text and labels"
       },
       "muted": {
-        "$value": "#71717A",
+        "$value": "#94949E",
         "$description": "Muted metadata and helper copy"
       },
       "dim": {
-        "$value": "#52525B",
+        "$value": "#8A8A94",
         "$description": "Low-emphasis disabled or placeholder text"
       },
       "inverse": {
@@ -128,16 +128,20 @@
     },
     "border": {
       "subtle": {
-        "$value": "#27272A",
+        "$value": "#6B6B76",
         "$description": "Hairline 1px obsidian divider and card border"
       },
       "default": {
-        "$value": "#27272A",
+        "$value": "#71717A",
         "$description": "Default structural border"
       },
       "strong": {
-        "$value": "#3F3F46",
-        "$description": "Emphasized border for interactive controls and hover states"
+        "$value": "#7F7F8A",
+        "$description": "Emphasized border for interactive controls and focus boundaries"
+      },
+      "hover": {
+        "$value": "#9494A0",
+        "$description": "Hover border highlight for interactive controls"
       }
     },
     "accent": {

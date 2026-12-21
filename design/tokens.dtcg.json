@@ -373,6 +373,10 @@
       "$value": 30,
       "$description": "Sticky navigation headers"
     },
+    "dropdown": {
+      "$value": 40,
+      "$description": "Dropdown menus and popovers"
+    },
     "modal": {
       "$value": 50,
       "$description": "Modal overlays"

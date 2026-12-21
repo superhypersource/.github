@@ -89,6 +89,13 @@ export default {
         'surface-enter': 'var(--shs-motion-easing-surface-enter)',
         'surface-exit': 'var(--shs-motion-easing-surface-exit)',
       },
+      zIndex: {
+        sticky: 'var(--shs-z-index-sticky)',
+        dropdown: 'var(--shs-z-index-dropdown)',
+        modal: 'var(--shs-z-index-modal)',
+        tooltip: 'var(--shs-z-index-tooltip)',
+        toast: 'var(--shs-z-index-toast)',
+      },
     },
   },
 };

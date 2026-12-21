@@ -18,8 +18,10 @@ This repository defines the public GitHub organization profile, Manifesto, and s
 # Validate workflow and Dependabot YAML syntax
 ruby -ryaml -e 'Dir.glob(".github/**/*.yml").each { |p| YAML.safe_load(File.read(p), aliases: true); puts "OK: #{p}" }'
 
-# Run conflict-triage tests and ruleset manifest dry-run
-node --test tests/*.test.mjs
+# Run conflict-triage and CI reporter tests and ruleset manifest dry-run
+node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./scripts/ci-test-reporter.mjs --test-reporter-destination=stdout tests/*.test.mjs
+# To preview GitHub Actions annotations and step summary locally:
+GITHUB_ACTIONS=true GITHUB_STEP_SUMMARY=/tmp/github-step-summary.md node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./scripts/ci-test-reporter.mjs --test-reporter-destination=stdout tests/*.test.mjs
 node scripts/configure-merge-queue.mjs --dry-run
 
 # Run Manifesto & secret checks (using sibling super-cli and hypergit checkouts)

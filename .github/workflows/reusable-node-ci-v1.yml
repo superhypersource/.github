@@ -78,43 +78,185 @@ jobs:
           cache: ${{ inputs.cache-npm && 'npm' || '' }}
 
       - name: Install dependencies
+        id: install
         if: ${{ inputs.install-command != '' }}
         env:
           COMMAND: ${{ inputs.install-command }}
         run: bash -euo pipefail -c "$COMMAND"
 
       - name: Typecheck
+        id: typecheck
         if: ${{ inputs.typecheck-command != '' }}
+        continue-on-error: true
         env:
           COMMAND: ${{ inputs.typecheck-command }}
-        run: bash -euo pipefail -c "$COMMAND"
+          LOG_DIR: ${{ runner.temp }}/node-verify-logs
+        run: |
+          mkdir -p "$LOG_DIR"
+          set -o pipefail
+          bash -euo pipefail -c "$COMMAND" 2>&1 | tee "$LOG_DIR/typecheck.log"
 
       - name: Unit tests
+        id: test
         if: ${{ inputs.test-command != '' }}
+        continue-on-error: true
         env:
           COMMAND: ${{ inputs.test-command }}
-        run: bash -euo pipefail -c "$COMMAND"
+          LOG_DIR: ${{ runner.temp }}/node-verify-logs
+        run: |
+          mkdir -p "$LOG_DIR"
+          set -o pipefail
+          bash -euo pipefail -c "$COMMAND" 2>&1 | tee "$LOG_DIR/test.log"
 
       - name: Build
+        id: build
         if: ${{ inputs.build-command != '' }}
+        continue-on-error: true
         env:
           COMMAND: ${{ inputs.build-command }}
-        run: bash -euo pipefail -c "$COMMAND"
+          LOG_DIR: ${{ runner.temp }}/node-verify-logs
+        run: |
+          mkdir -p "$LOG_DIR"
+          set -o pipefail
+          bash -euo pipefail -c "$COMMAND" 2>&1 | tee "$LOG_DIR/build.log"
 
       - name: Additional verification
+        id: extra
         if: ${{ inputs.extra-verify-command != '' }}
+        continue-on-error: true
         env:
           COMMAND: ${{ inputs.extra-verify-command }}
-        run: bash -euo pipefail -c "$COMMAND"
+          LOG_DIR: ${{ runner.temp }}/node-verify-logs
+        run: |
+          mkdir -p "$LOG_DIR"
+          set -o pipefail
+          bash -euo pipefail -c "$COMMAND" 2>&1 | tee "$LOG_DIR/extra.log"
 
       - name: Upload build artifact
-        if: ${{ inputs.upload-dist-artifact }}
+        if: ${{ inputs.upload-dist-artifact && steps.build.outcome != 'failure' }}
         uses: actions/upload-artifact@v7
         with:
           name: dist
           path: ${{ inputs.dist-path }}
           retention-days: 7
           if-no-files-found: error
+
+      - name: Publish verification summary
+        if: always()
+        env:
+          INSTALL_COMMAND: ${{ inputs.install-command }}
+          INSTALL_OUTCOME: ${{ steps.install.outcome }}
+          TYPECHECK_COMMAND: ${{ inputs.typecheck-command }}
+          TYPECHECK_OUTCOME: ${{ steps.typecheck.outcome }}
+          TEST_COMMAND: ${{ inputs.test-command }}
+          TEST_OUTCOME: ${{ steps.test.outcome }}
+          BUILD_COMMAND: ${{ inputs.build-command }}
+          BUILD_OUTCOME: ${{ steps.build.outcome }}
+          EXTRA_COMMAND: ${{ inputs.extra-verify-command }}
+          EXTRA_OUTCOME: ${{ steps.extra.outcome }}
+          LOG_DIR: ${{ runner.temp }}/node-verify-logs
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const path = require("node:path");
+
+            const MAX_EXCERPT_BYTES = 16 * 1024;
+            const MAX_TOTAL_BYTES = 128 * 1024;
+
+            function stripAnsi(text) {
+              return String(text || "").replace(/\x1B\[[0-9;]*[A-Za-z]/g, "");
+            }
+
+            function tailUtf8(text, maxBytes) {
+              const input = String(text || "");
+              if (Buffer.byteLength(input, "utf8") <= maxBytes) return input;
+              const prefix = "... [truncated earlier output]\n";
+              const budget = Math.max(0, maxBytes - Buffer.byteLength(prefix, "utf8"));
+              let start = Math.max(0, input.length - budget);
+              while (start < input.length && Buffer.byteLength(input.slice(start), "utf8") > budget) {
+                start += Math.max(1, Math.floor((Buffer.byteLength(input.slice(start), "utf8") - budget) / 2));
+              }
+              return prefix + input.slice(start);
+            }
+
+            function headUtf8(text, maxBytes) {
+              const input = String(text || "");
+              if (Buffer.byteLength(input, "utf8") <= maxBytes) return input;
+              const suffix = "\n... [summary truncated]";
+              const budget = Math.max(0, maxBytes - Buffer.byteLength(suffix, "utf8"));
+              let end = Math.min(input.length, budget);
+              while (end > 0 && Buffer.byteLength(input.slice(0, end), "utf8") > budget) {
+                end -= Math.max(1, Math.floor((Buffer.byteLength(input.slice(0, end), "utf8") - budget) / 2));
+              }
+              return input.slice(0, end) + suffix;
+            }
+
+            function escapeCell(value) {
+              return String(value || "").replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
+            }
+
+            function formatStatus(command, outcome) {
+              if (!command) return "Skipped";
+              if (outcome === "success") return "Pass";
+              if (outcome === "failure") return "Fail";
+              if (outcome === "cancelled") return "Cancelled";
+              return "Skipped";
+            }
+
+            const steps = [
+              { label: "Install dependencies", command: process.env.INSTALL_COMMAND || "", outcome: process.env.INSTALL_OUTCOME || "", logFile: "" },
+              { label: "Typecheck", command: process.env.TYPECHECK_COMMAND || "", outcome: process.env.TYPECHECK_OUTCOME || "", logFile: "typecheck.log" },
+              { label: "Unit tests", command: process.env.TEST_COMMAND || "", outcome: process.env.TEST_OUTCOME || "", logFile: "test.log" },
+              { label: "Build", command: process.env.BUILD_COMMAND || "", outcome: process.env.BUILD_OUTCOME || "", logFile: "build.log" },
+              { label: "Additional verification", command: process.env.EXTRA_COMMAND || "", outcome: process.env.EXTRA_OUTCOME || "", logFile: "extra.log" },
+            ];
+
+            const lines = [
+              "## Node / TypeScript Verification Summary",
+              "",
+              "| Step | Status | Command |",
+              "| --- | --- | --- |",
+            ];
+
+            const failedSteps = [];
+            for (const step of steps) {
+              const status = formatStatus(step.command, step.outcome);
+              const cmdDisplay = step.command ? "`" + escapeCell(step.command) + "`" : "_not configured_";
+              lines.push(`| ${step.label} | ${status} | ${cmdDisplay} |`);
+              if (step.command && (step.outcome === "failure" || step.outcome === "cancelled")) {
+                failedSteps.push(step);
+              }
+            }
+
+            const logDir = process.env.LOG_DIR || "";
+            if (failedSteps.length > 0) {
+              lines.push("", "### Failure Excerpts", "");
+              for (const step of failedSteps) {
+                const logPath = step.logFile && logDir ? path.join(logDir, step.logFile) : "";
+                let excerpt = "";
+                if (logPath && fs.existsSync(logPath)) {
+                  excerpt = tailUtf8(stripAnsi(fs.readFileSync(logPath, "utf8")).trim(), MAX_EXCERPT_BYTES);
+                }
+                lines.push(`<details open><summary>${step.label} (${step.outcome})</summary>`, "");
+                if (excerpt) {
+                  lines.push("~~~~text", excerpt, "~~~~", "");
+                } else {
+                  lines.push("_No log excerpt captured for this step._", "");
+                }
+                lines.push("</details>", "");
+              }
+            }
+
+            const markdown = headUtf8(lines.join("\n"), MAX_TOTAL_BYTES) + "\n";
+            if (process.env.GITHUB_STEP_SUMMARY) {
+              fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, markdown, "utf8");
+            }
+
+            if (failedSteps.length > 0) {
+              console.error("Verification failed in step(s): " + failedSteps.map((s) => s.label).join(", "));
+              process.exit(1);
+            }
+          '
 
   rust-verify:
     name: Rust cargo test

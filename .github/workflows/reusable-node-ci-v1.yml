@@ -38,6 +38,21 @@ on:
         required: false
         type: string
         default: ''
+      run-typography-floor-check:
+        description: Enforce the canonical 12px typography floor across UI source files
+        required: false
+        type: boolean
+        default: true
+      typography-floor-ref:
+        description: Git ref of superhypersource/.github providing scripts/check-typography-floor.mjs
+        required: false
+        type: string
+        default: 'main'
+      typography-ignore:
+        description: Optional comma-separated relative file paths to exclude from the typography floor check
+        required: false
+        type: string
+        default: ''
       upload-dist-artifact:
         description: Whether to upload build output as a workflow artifact
         required: false
@@ -106,6 +121,29 @@ jobs:
         env:
           COMMAND: ${{ inputs.extra-verify-command }}
         run: bash -euo pipefail -c "$COMMAND"
+
+      - name: Enforce 12px typography floor
+        if: ${{ inputs.run-typography-floor-check }}
+        env:
+          TYPOGRAPHY_REF: ${{ inputs.typography-floor-ref }}
+          TYPOGRAPHY_IGNORE: ${{ inputs.typography-ignore }}
+        run: |
+          set -euo pipefail
+          if [ -f "scripts/check-typography-floor.mjs" ]; then
+            SCRIPT_PATH="scripts/check-typography-floor.mjs"
+          else
+            rm -rf /tmp/shs-typography-guard
+            git init /tmp/shs-typography-guard
+            git -C /tmp/shs-typography-guard remote add origin https://github.com/superhypersource/.github.git
+            git -C /tmp/shs-typography-guard fetch --depth 1 origin "$TYPOGRAPHY_REF"
+            git -C /tmp/shs-typography-guard checkout --detach FETCH_HEAD
+            SCRIPT_PATH="/tmp/shs-typography-guard/scripts/check-typography-floor.mjs"
+          fi
+          if [ -n "$TYPOGRAPHY_IGNORE" ]; then
+            node "$SCRIPT_PATH" --root . --ignore "$TYPOGRAPHY_IGNORE"
+          else
+            node "$SCRIPT_PATH" --root .
+          fi
 
       - name: Upload build artifact
         if: ${{ inputs.upload-dist-artifact }}

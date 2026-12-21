@@ -58,6 +58,31 @@ on:
         required: false
         type: string
         default: 'rust'
+      run-design-system-verify:
+        description: Whether to run zero-dependency design-system token sync and hardcoded hex color checks
+        required: false
+        type: boolean
+        default: false
+      design-tokens-map:
+        description: Newline- or comma-separated local=upstream mappings (relative to packages/tokens/dist/) for vendored token sync verification
+        required: false
+        type: string
+        default: ''
+      check-hardcoded-hex:
+        description: Whether to scan changed CSS/component files for hardcoded hex color literals outside allowlisted token/alias files
+        required: false
+        type: boolean
+        default: false
+      hex-allowlist:
+        description: Optional newline- or comma-separated additional allowlisted paths or prefixes for hex color scanning
+        required: false
+        type: string
+        default: ''
+      design-system-ref:
+        description: Git ref of superhypersource/.github to fetch canonical tokens and verification script from
+        required: false
+        type: string
+        default: 'main'
 
 permissions:
   contents: read
@@ -131,3 +156,62 @@ jobs:
       - name: Run cargo test
         working-directory: ${{ inputs.rust-working-directory }}
         run: cargo test
+
+  design-system-verify:
+    name: Design system verification
+    if: ${{ inputs.run-design-system-verify }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          path: repo
+          fetch-depth: 0
+
+      - name: Checkout design system hub (read-only)
+        uses: actions/checkout@v7
+        with:
+          repository: superhypersource/.github
+          ref: ${{ inputs.design-system-ref }}
+          path: design-hub
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ inputs.node-version }}
+
+      - name: Verify design tokens and style guardrails
+        env:
+          DESIGN_TOKENS_MAP: ${{ inputs.design-tokens-map }}
+          CHECK_HARDCODED_HEX: ${{ inputs.check-hardcoded-hex }}
+          HEX_ALLOWLIST: ${{ inputs.hex-allowlist }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          ARGS=(
+            "--repo" "$GITHUB_WORKSPACE/repo"
+            "--upstream-dist" "$GITHUB_WORKSPACE/design-hub/packages/tokens/dist"
+          )
+          if [ -n "$DESIGN_TOKENS_MAP" ]; then
+            ARGS+=("--token-map" "$DESIGN_TOKENS_MAP")
+          fi
+          if [ "$CHECK_HARDCODED_HEX" = "true" ]; then
+            ARGS+=("--check-hex")
+            if [ -n "$HEX_ALLOWLIST" ]; then
+              ARGS+=("--hex-allowlist" "$HEX_ALLOWLIST")
+            fi
+            if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$PR_BASE_SHA" ]; then
+              ARGS+=("--base" "$PR_BASE_SHA")
+            elif [ "$EVENT_NAME" = "merge_group" ] && [ -n "$MERGE_GROUP_BASE_SHA" ]; then
+              ARGS+=("--base" "$MERGE_GROUP_BASE_SHA")
+            elif [ "$EVENT_NAME" = "push" ] && [ -n "$PUSH_BEFORE_SHA" ] && [ "$PUSH_BEFORE_SHA" != "0000000000000000000000000000000000000000" ] && git -C "$GITHUB_WORKSPACE/repo" cat-file -e "${PUSH_BEFORE_SHA}^{commit}" 2>/dev/null; then
+              ARGS+=("--base" "$PUSH_BEFORE_SHA")
+            elif git -C "$GITHUB_WORKSPACE/repo" rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+              ARGS+=("--base" "HEAD~1")
+            fi
+          fi
+          node "$GITHUB_WORKSPACE/design-hub/scripts/verify-design-system.mjs" "${ARGS[@]}"

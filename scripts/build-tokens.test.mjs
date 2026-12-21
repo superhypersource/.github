@@ -25,6 +25,7 @@ test('design/tokens.dtcg.json validates against W3C DTCG structure and defines a
     'color.status.error',
     'spacing.sm',
     'spacing.md',
+    'size.targetMin',
     'radius.sm',
     'radius.default',
     'typography.fontFamily.sans',
@@ -42,7 +43,12 @@ test('compileArtifacts is deterministic and produces CSS, JSON, Tailwind preset,
 
   assert.ok(first['tokens.css'].includes('--shs-color-surface-void: #09090B;'));
   assert.ok(first['tokens.css'].includes('--shs-color-surface-void-rgb: 9 9 11;'));
+  assert.ok(first['tokens.css'].includes('--shs-size-target-min: 24px;'));
+  assert.ok(first['static/super-cli.tokens.css'].includes('--shs-size-target-min: 24px;'));
+  assert.ok(first['static/devstack-box.tokens.css'].includes('--shs-size-target-min: 24px;'));
   assert.ok(first['tailwind.preset.js'].includes('var(--shs-color-surface-void-rgb)'));
+  assert.ok(first['tailwind.preset.js'].includes("minWidth: {\n        target: 'var(--shs-size-target-min)',"));
+  assert.ok(first['tailwind.preset.js'].includes("minHeight: {\n        target: 'var(--shs-size-target-min)',"));
   assert.ok(!/#[0-9a-fA-F]{6}/.test(first['tailwind.preset.js']), 'Tailwind preset must not hardcode hex literals');
 
   // Product accents

@@ -46,6 +46,7 @@ const REQUIRED_GROUPS = [
   'color.accent',
   'color.status',
   'spacing',
+  'size',
   'radius',
   'typography.fontFamily',
   'typography.fontSize',
@@ -517,6 +518,12 @@ export default {
         'gutter-xl': 'var(--shs-spacing-xl)',
         section: 'var(--shs-spacing-section)',
         'page-margin': 'var(--shs-spacing-page-margin)',
+      },
+      minWidth: {
+        target: 'var(--shs-size-target-min)',
+      },
+      minHeight: {
+        target: 'var(--shs-size-target-min)',
       },
       fontFamily: {
         sans: ['var(--shs-typography-font-family-sans)'],

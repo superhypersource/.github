@@ -33,6 +33,11 @@ on:
         required: false
         type: boolean
         default: true
+      tarball-smoke-command:
+        description: 'Optional command to run inside a clean temporary directory after installing the packed tarball (empty to skip)'
+        required: false
+        type: string
+        default: ''
       extra-artifact-paths:
         description: 'Optional newline-separated extra artifact paths to copy into release-artifacts/'
         required: false
@@ -119,6 +124,28 @@ jobs:
             find . -maxdepth 1 -type f ! -name 'SHA256SUMS.txt' -printf '%P\n' | sort | xargs -r sha256sum > SHA256SUMS.txt
           )
           cat release-artifacts/SHA256SUMS.txt
+
+      - name: Smoke test packed release tarball
+        if: inputs.package-tarball && inputs.tarball-smoke-command != ''
+        env:
+          SMOKE_CMD: ${{ inputs.tarball-smoke-command }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          tarballs=(release-artifacts/*.tgz)
+          if [ "${#tarballs[@]}" -ne 1 ]; then
+            echo "Expected exactly one .tgz tarball in release-artifacts/, found ${#tarballs[@]}." >&2
+            exit 1
+          fi
+          tarball_path="$(pwd)/${tarballs[0]}"
+          smoke_dir="$(mktemp -d)"
+          trap 'rm -rf "$smoke_dir"' EXIT
+          (
+            cd "$smoke_dir"
+            npm init -y > /dev/null
+            npm install --no-audit --no-fund "$tarball_path"
+            bash -euo pipefail -c "$SMOKE_CMD"
+          )
 
       - name: Generate SLSA build provenance attestation
         if: inputs.generate-provenance

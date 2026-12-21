@@ -1,6 +1,6 @@
 # Automated Conflict Triage & GitHub Merge Queue
 
-This document describes the organization-wide conflict triage workflow and GitHub Merge Queue configuration for `superhypersource` repositories (`repostitch`, `hypergit`, `super-cli`, and `devstack-box`).
+This document describes the organization-wide conflict triage workflow and GitHub Merge Queue configuration for all five `superhypersource` repositories (`repostitch`, `hypergit`, `super-cli`, `devstack-box`, and `.github`).
 
 ## 1. Reusable Conflict Triage Workflow
 
@@ -39,16 +39,36 @@ Always use a standard merge commit and normal `git push`. Never rewrite branch h
 
 ## 3. Enabling GitHub Merge Queue & Branch Protection
 
-All four repositories' `.github/workflows/ci.yml` workflows include the `merge_group:` trigger so GitHub Merge Queue validates combined commits before merging into `main`.
+All five repositories (`repostitch`, `hypergit`, `super-cli`, `devstack-box`, and `.github`) must define the `merge_group:` trigger in `.github/workflows/ci.yml` so GitHub Merge Queue validates combined commits before merging into `main`.
 
-To apply or update the `main` branch protection and Merge Queue ruleset across all four repositories idempotently:
+### Required Status Checks per Repository
+
+GitHub Actions formats reusable workflow check runs as `<caller-job-id> / <reusable-job-name>` (from `reusable-node-ci-v1.yml` and `reusable-security-hygiene-v1.yml`). The manifest in `rulesets/main-merge-queue.json` enables `require_passing_main_ci_preflight: true` for all five repositories with these exact check-run names:
+
+| Repository | Required Status Checks |
+| --- | --- |
+| `repostitch` | `build / Node / TypeScript verification`, `security-hygiene / Security & Manifesto Hygiene` |
+| `hypergit` | `verify / Node / TypeScript verification`, `verify / Rust cargo test`, `security-hygiene / Security & Manifesto Hygiene` |
+| `super-cli` | `verify / Node / TypeScript verification`, `security-hygiene / Security & Manifesto Hygiene` |
+| `devstack-box` | `verify / Node / TypeScript verification`, `security-hygiene / Security & Manifesto Hygiene` |
+| `.github` | `Verify conflict-triage and ruleset scripts`, `Validate Workflows & Hub Policy`, `security-hygiene / Security & Manifesto Hygiene` |
+
+> **Note:** Never require push-only workflow jobs such as `build` from `repostitch/.github/workflows/pages.yml` — those jobs do not run on pull requests or `merge_group` events and will deadlock merges.
+
+### Two-Phase Preflight & Rollout Commands
+
+`scripts/configure-merge-queue.mjs` executes in two phases whenever live validation or mutation is requested:
+
+1. **Phase 1 (Preflight across all five repositories):** Verifies that each repository's `.github/workflows/ci.yml` on `main` defines a `merge_group:` trigger and that every required check has a passing check run on `main` emitted by `ci.yml` (rejecting push-only false positives). All failures are collected before Phase 2; if any repository fails, the script exits with a full error summary and sends **zero** `POST` or `PUT` ruleset requests.
+2. **Phase 2 (Apply or Dry-Run):** When all five repositories pass preflight, idempotently creates or updates the `main-branch-protection-and-merge-queue` ruleset (or prints payloads in `--dry-run --verify-live` mode without mutating GitHub).
 
 ```bash
-# Preview the ruleset payloads without mutating GitHub:
+# Offline payload preview (no GITHUB_TOKEN required; deterministic for CI):
 node scripts/configure-merge-queue.mjs --dry-run
 
-# Apply rulesets using an org/repo admin token:
+# Live preflight check across all 5 repos without mutating rulesets (read-only token):
+GITHUB_TOKEN=<readonly-token> node scripts/configure-merge-queue.mjs --dry-run --verify-live
+
+# Apply rulesets across all 5 repos after Phase 1 preflight succeeds (admin token):
 GITHUB_TOKEN=<admin-token> node scripts/configure-merge-queue.mjs
 ```
-
-The script automatically verifies that `devstack-box` has a passing `verify` check run on `main` before enforcing required status checks in its Merge Queue ruleset.

@@ -15,22 +15,44 @@
   "repositories": [
     {
       "name": "repostitch",
-      "required_status_checks": ["build", "security-hygiene"],
-      "require_passing_main_ci_preflight": false
+      "required_status_checks": [
+        "build / Node / TypeScript verification",
+        "security-hygiene / Security & Manifesto Hygiene"
+      ],
+      "require_passing_main_ci_preflight": true
     },
     {
       "name": "hypergit",
-      "required_status_checks": ["typescript-and-cli", "rust-core"],
-      "require_passing_main_ci_preflight": false
+      "required_status_checks": [
+        "verify / Node / TypeScript verification",
+        "verify / Rust cargo test",
+        "security-hygiene / Security & Manifesto Hygiene"
+      ],
+      "require_passing_main_ci_preflight": true
     },
     {
       "name": "super-cli",
-      "required_status_checks": ["verify"],
-      "require_passing_main_ci_preflight": false
+      "required_status_checks": [
+        "verify / Node / TypeScript verification",
+        "security-hygiene / Security & Manifesto Hygiene"
+      ],
+      "require_passing_main_ci_preflight": true
     },
     {
       "name": "devstack-box",
-      "required_status_checks": ["verify"],
+      "required_status_checks": [
+        "verify / Node / TypeScript verification",
+        "security-hygiene / Security & Manifesto Hygiene"
+      ],
+      "require_passing_main_ci_preflight": true
+    },
+    {
+      "name": ".github",
+      "required_status_checks": [
+        "Verify conflict-triage and ruleset scripts",
+        "Validate Workflows & Hub Policy",
+        "security-hygiene / Security & Manifesto Hygiene"
+      ],
       "require_passing_main_ci_preflight": true
     }
   ]

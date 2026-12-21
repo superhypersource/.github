@@ -18,6 +18,46 @@ on:
         required: false
         type: number
         default: 50
+      max-open-bot-prs:
+        description: 'Maximum number of active (non-draft) unapproved bot pull requests per repository'
+        required: false
+        type: number
+        default: 5
+      max-workstream-bot-prs:
+        description: 'Maximum number of active (non-draft) unapproved bot pull requests per workstream'
+        required: false
+        type: number
+        default: 1
+      duplicate-overlap-threshold:
+        description: 'Minimum changed-file overlap ratio (0.01-1.0) to classify colliding bot PRs as duplicates'
+        required: false
+        type: number
+        default: 0.5
+      supersede-action:
+        description: 'Action to take on older duplicate bot PRs (close or draft)'
+        required: false
+        type: string
+        default: 'close'
+      stale-days:
+        description: 'Days of inactivity before warning an unapproved bot PR as stale'
+        required: false
+        type: number
+        default: 5
+      stale-grace-days:
+        description: 'Days after stale warning before closing an unapproved bot PR'
+        required: false
+        type: number
+        default: 2
+      bot-authors:
+        description: 'Comma-separated bot author logins subject to queue governance'
+        required: false
+        type: string
+        default: 'app/google-labs-stitch,google-labs-stitch[bot],app/google-labs-jules,google-labs-jules[bot]'
+      enable-stale-sweep:
+        description: 'Run the stale-bot-PR sweep job on schedule and workflow_dispatch events'
+        required: false
+        type: boolean
+        default: true
       script-ref:
         description: 'Ref of superhypersource/.github to load conflict-triage.mjs from'
         required: false
@@ -29,7 +69,8 @@ permissions:
 
 jobs:
   conflict-triage:
-    name: Conflict Triage
+    name: Conflict Triage & Queue Governance
+    if: ${{ github.event_name != 'schedule' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -54,7 +95,7 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Run read-only git merge-tree conflict triage
+      - name: Run read-only git merge-tree conflict triage and queue governance
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -63,4 +104,50 @@ jobs:
           BASE_BRANCH: ${{ inputs.base-branch }}
           TEST_COMMAND: ${{ inputs.test-command }}
           MAX_OPEN_PRS: ${{ inputs.max-open-prs }}
-        run: node _conflict-triage/scripts/conflict-triage.mjs
+          MAX_OPEN_BOT_PRS: ${{ inputs.max-open-bot-prs }}
+          MAX_WORKSTREAM_BOT_PRS: ${{ inputs.max-workstream-bot-prs }}
+          DUPLICATE_OVERLAP_THRESHOLD: ${{ inputs.duplicate-overlap-threshold }}
+          SUPERSEDE_ACTION: ${{ inputs.supersede-action }}
+          BOT_AUTHORS: ${{ inputs.bot-authors }}
+          TRIAGE_MODE: triage
+        run: node _conflict-triage/scripts/conflict-triage.mjs --mode triage
+
+  stale-bot-pr-sweep:
+    name: Stale Bot PR Sweep
+    if: ${{ inputs.enable-stale-sweep && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+
+    steps:
+      - name: Checkout conflict-triage script (read-only tooling, no PR code checkout)
+        uses: actions/checkout@v7
+        with:
+          repository: superhypersource/.github
+          ref: ${{ inputs.script-ref }}
+          path: _conflict-triage
+          sparse-checkout: |
+            scripts/conflict-triage.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Run scheduled stale unapproved bot PR sweep
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          BASE_BRANCH: ${{ inputs.base-branch }}
+          MAX_OPEN_PRS: ${{ inputs.max-open-prs }}
+          STALE_DAYS: ${{ inputs.stale-days }}
+          STALE_GRACE_DAYS: ${{ inputs.stale-grace-days }}
+          BOT_AUTHORS: ${{ inputs.bot-authors }}
+          TRIAGE_MODE: stale-sweep
+        run: node _conflict-triage/scripts/conflict-triage.mjs --mode stale-sweep

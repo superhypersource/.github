@@ -17,6 +17,7 @@ import { pathToFileURL } from 'node:url';
 export const COMMENT_MARKER = '<!-- conflict-triage-bot:v1 -->';
 export const LABEL_MERGE_CONFLICT = 'merge-conflict';
 export const LABEL_PAIRWISE_COLLISION = 'pairwise-collision';
+export const DEFAULT_MAX_OPEN_PRS = 150;
 
 export const LABEL_DEFINITIONS = {
   [LABEL_MERGE_CONFLICT]: {
@@ -395,7 +396,7 @@ export function createGitHubClient({ owner, repo, token, apiBase = 'https://api.
   }
 
   return {
-    async listOpenPullRequests(baseBranch, maxOpenPrs = 50) {
+    async listOpenPullRequests(baseBranch, maxOpenPrs = DEFAULT_MAX_OPEN_PRS) {
       const prs = [];
       let page = 1;
       while (prs.length < maxOpenPrs) {
@@ -425,7 +426,11 @@ export function createGitHubClient({ owner, repo, token, apiBase = 'https://api.
 
     async addLabels(prNumber, labels) {
       if (labels.length === 0) return;
-      await request('POST', `/repos/${owner}/${repo}/issues/${prNumber}/labels`, { labels });
+      try {
+        await request('POST', `/repos/${owner}/${repo}/issues/${prNumber}/labels`, { labels });
+      } catch (err) {
+        if (err.status !== 422) throw err;
+      }
     },
 
     async removeLabel(prNumber, labelName) {
@@ -538,7 +543,7 @@ export async function runConflictTriage({
   remoteUrl,
   baseBranch = 'main',
   testCommand = 'npm test',
-  maxOpenPrs = 50,
+  maxOpenPrs = DEFAULT_MAX_OPEN_PRS,
   eventName = 'push',
   triggerPrNumber = null,
   token = '',
@@ -547,7 +552,14 @@ export async function runConflictTriage({
   const openPrs = await github.listOpenPullRequests(baseBranch, maxOpenPrs);
   if (openPrs.length === 0) {
     console.log(`[conflict-triage] No open pull requests targeting ${baseBranch}.`);
-    return { evaluated: 0, directConflictPrs: [], pairwiseCollisionPrs: [] };
+    return { evaluated: 0, directConflictPrs: [], pairwiseCollisionPrs: [], truncated: false };
+  }
+
+  const truncated = openPrs.length >= maxOpenPrs;
+  if (truncated) {
+    console.warn(
+      `[conflict-triage] Reached max-open-prs limit (${maxOpenPrs}) for ${baseBranch}; older open pull requests may have been truncated.`,
+    );
   }
 
   await github.ensureLabel(LABEL_DEFINITIONS[LABEL_MERGE_CONFLICT]);
@@ -579,21 +591,23 @@ export async function runConflictTriage({
     });
 
     // Determine which PRs need label/comment synchronization:
-    // - On `push` (to main): sync all open PRs.
-    // - On `pull_request`: sync the triggering PR plus any sibling PR that collides with it
-    //   or currently carries the `pairwise-collision` label (so resolved collisions clear cleanly).
+    // - On `push` / `schedule` / `workflow_dispatch`: sync all open PRs.
+    // - On `pull_request`: sync the triggering PR plus any open PR that has detected
+    //   direct conflicts, detected pairwise collisions, or an existing triage label
+    //   (`merge-conflict` or `pairwise-collision`) so drifted or previously evicted PRs
+    //   reconcile while clean, unlabeled siblings avoid unnecessary listComments API calls.
     const targetPrNumbers = new Set();
     if (eventName === 'pull_request' && triggerPrNumber) {
       targetPrNumbers.add(triggerPrNumber);
-      const triggerResult = simulation.get(triggerPrNumber);
-      if (triggerResult) {
-        for (const c of triggerResult.pairwiseCollisions) {
-          targetPrNumbers.add(c.prNumber);
-        }
-      }
       for (const pr of openPrs) {
+        const result = simulation.get(pr.number);
+        const hasDetectedConflict =
+          Boolean(result) &&
+          (result.directConflicts.length > 0 || result.pairwiseCollisions.length > 0);
         const labels = (pr.labels || []).map((l) => (typeof l === 'string' ? l : l.name));
-        if (labels.includes(LABEL_PAIRWISE_COLLISION)) {
+        const hasTriageLabel =
+          labels.includes(LABEL_MERGE_CONFLICT) || labels.includes(LABEL_PAIRWISE_COLLISION);
+        if (hasDetectedConflict || hasTriageLabel) {
           targetPrNumbers.add(pr.number);
         }
       }
@@ -634,6 +648,7 @@ export async function runConflictTriage({
       directConflictPrs,
       pairwiseCollisionPrs,
       simulation,
+      truncated,
     };
   } finally {
     if (ownedGitDir) {
@@ -653,7 +668,9 @@ async function main() {
   const [owner, repo] = repository.split('/');
   const baseBranch = process.env.BASE_BRANCH || 'main';
   const testCommand = process.env.TEST_COMMAND || 'npm test';
-  const maxOpenPrs = Number.parseInt(process.env.MAX_OPEN_PRS || '50', 10) || 50;
+  const maxOpenPrs =
+    Number.parseInt(process.env.MAX_OPEN_PRS || String(DEFAULT_MAX_OPEN_PRS), 10) ||
+    DEFAULT_MAX_OPEN_PRS;
   const eventName = process.env.GITHUB_EVENT_NAME || 'push';
   const triggerPrNumber = process.env.PR_NUMBER ? Number.parseInt(process.env.PR_NUMBER, 10) : null;
 

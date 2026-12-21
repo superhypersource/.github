@@ -55,6 +55,25 @@ test('compileArtifacts is deterministic and produces CSS, JSON, Tailwind preset,
   assert.ok(first['aliases/repostitch.css'].includes('--color-background: var(--shs-color-surface-void);'));
   assert.ok(first['aliases/hypergit.css'].includes('--hg-bg-void: var(--shs-color-surface-void);'));
   assert.ok(first['aliases/super-cli.css'].includes('--bg-void: var(--shs-color-surface-void);'));
+
+  // Shared CSS primitives layer
+  const primitives = first['primitives.css'];
+  assert.ok(primitives, 'Expected primitives.css artifact');
+  assert.ok(!/#[0-9a-fA-F]{3,6}\b/.test(primitives), 'primitives.css must not hardcode hex literals');
+  for (const selector of [
+    '.shs-tooltip',
+    '.shs-alert',
+    '.shs-alert--error',
+    '.shs-alert--warning',
+    '.shs-spinner',
+    '.shs-select',
+    '.shs-textarea',
+    '.shs-checkbox',
+  ]) {
+    assert.ok(primitives.includes(selector), `Expected primitives.css to define ${selector}`);
+    assert.ok(first['static/super-cli.tokens.css'].includes(selector), `Expected static/super-cli.tokens.css to bundle ${selector}`);
+    assert.ok(first['static/devstack-box.tokens.css'].includes(selector), `Expected static/devstack-box.tokens.css to bundle ${selector}`);
+  }
 });
 
 test('committed packages/tokens/dist artifacts match fresh compilation', () => {

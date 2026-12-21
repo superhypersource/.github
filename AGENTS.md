@@ -46,6 +46,8 @@ Downstream repositories call versioned workflows from `.github/workflows/`:
 - **`reusable-codeql-v1.yml`** — Shared CodeQL static analysis workflow with job-scoped `security-events: write`.
 - **`reusable-release-v1.yml`** — Shared tag-driven (`v*`) GitHub Release workflow with `SHA256SUMS.txt` and SLSA build provenance attestations.
 - **`reusable-conflict-triage.yml`** — Shared read-only `git merge-tree` conflict triage workflow.
+- **`reusable-tokens-v1.yml`** — Shared design token compliance gate verifying `@superhypersource/tokens` dependency installation, `--shs-*` usage, and blocking unauthorized raw hex colors in pull requests.
+- **`release-tokens.yml`** — Tag-driven (`tokens-v*` / `v*`) release workflow publishing `@superhypersource/tokens` from `packages/tokens/` to GitHub Packages.
 
 ### Versioning & Pinning Guidance
 

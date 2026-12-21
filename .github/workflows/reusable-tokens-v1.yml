@@ -1,0 +1,86 @@
+name: Reusable Design Token Compliance (v1)
+
+on:
+  workflow_call:
+    inputs:
+      node-version:
+        description: 'Node.js version to run token compliance checks'
+        required: false
+        type: string
+        default: '22'
+      scan-paths:
+        description: 'Comma-separated paths to scan for --shs-* usage and unauthorized raw hex colors'
+        required: false
+        type: string
+        default: 'src,design,site,tailwind.config.js,tailwind.config.ts'
+      allowlist-paths:
+        description: 'Comma-separated relative file paths exempt from raw hex color checks'
+        required: false
+        type: string
+        default: ''
+      require-shs-vars:
+        description: 'Require at least one --shs-* custom property or @superhypersource/tokens import'
+        required: false
+        type: boolean
+        default: true
+      block-raw-hex:
+        description: 'Fail pull requests when unauthorized raw hex colors appear in UI/style files'
+        required: false
+        type: boolean
+        default: true
+      hub-ref:
+        description: 'Git ref of superhypersource/.github to fetch check-token-compliance.mjs from'
+        required: false
+        type: string
+        default: 'main'
+
+permissions:
+  contents: read
+
+jobs:
+  token-compliance:
+    name: Design Token Compliance (@superhypersource/tokens)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout target repository
+        uses: actions/checkout@v7
+        with:
+          path: repo
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ inputs.node-version }}
+
+      - name: Checkout .github token compliance checker
+        uses: actions/checkout@v7
+        with:
+          repository: superhypersource/.github
+          ref: ${{ inputs.hub-ref }}
+          path: hub
+          sparse-checkout: |
+            scripts/check-token-compliance.mjs
+
+      - name: Run @superhypersource/tokens compliance check
+        env:
+          SCAN_PATHS: ${{ inputs.scan-paths }}
+          ALLOWLIST_PATHS: ${{ inputs.allowlist-paths }}
+          REQUIRE_SHS_VARS: ${{ inputs.require-shs-vars }}
+          BLOCK_RAW_HEX: ${{ inputs.block-raw-hex }}
+        run: |
+          set -euo pipefail
+          args=(hub/scripts/check-token-compliance.mjs --repo "$GITHUB_WORKSPACE/repo")
+          if [ -n "$SCAN_PATHS" ]; then
+            args+=(--scan-paths "$SCAN_PATHS")
+          fi
+          if [ -n "$ALLOWLIST_PATHS" ]; then
+            args+=(--allowlist "$ALLOWLIST_PATHS")
+          fi
+          if [ "$REQUIRE_SHS_VARS" = "false" ]; then
+            args+=(--no-require-shs-vars)
+          fi
+          if [ "$BLOCK_RAW_HEX" = "false" ]; then
+            args+=(--no-block-raw-hex)
+          fi
+          node "${args[@]}"

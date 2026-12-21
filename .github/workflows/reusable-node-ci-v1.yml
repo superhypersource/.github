@@ -58,6 +58,11 @@ on:
         required: false
         type: string
         default: 'rust'
+      read-github-packages:
+        description: 'Configure scoped @superhypersource registry authentication using GITHUB_TOKEN (packages: read)'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -67,6 +72,9 @@ jobs:
     name: Node / TypeScript verification
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -76,11 +84,14 @@ jobs:
         with:
           node-version: ${{ inputs.node-version }}
           cache: ${{ inputs.cache-npm && 'npm' || '' }}
+          registry-url: ${{ inputs.read-github-packages && 'https://npm.pkg.github.com' || '' }}
+          scope: ${{ inputs.read-github-packages && '@superhypersource' || '' }}
 
       - name: Install dependencies
         if: ${{ inputs.install-command != '' }}
         env:
           COMMAND: ${{ inputs.install-command }}
+          NODE_AUTH_TOKEN: ${{ inputs.read-github-packages && github.token || '' }}
         run: bash -euo pipefail -c "$COMMAND"
 
       - name: Typecheck

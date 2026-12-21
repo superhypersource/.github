@@ -1,0 +1,85 @@
+name: Publish @superhypersource/tokens
+
+on:
+  push:
+    tags:
+      - 'tokens-v*'
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: 'Validate and pack without publishing to GitHub Packages'
+        required: false
+        type: boolean
+        default: true
+
+concurrency:
+  group: release-tokens-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish-tokens:
+    name: Verify & Publish @superhypersource/tokens
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js for GitHub Packages
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          registry-url: 'https://npm.pkg.github.com'
+          scope: '@superhypersource'
+
+      - name: Verify token artifacts match design/tokens.dtcg.json
+        run: node scripts/build-tokens.mjs --check
+
+      - name: Run token compiler tests
+        run: node --test scripts/build-tokens.test.mjs
+
+      - name: Verify tag version matches packages/tokens/package.json
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          node - <<'NODE'
+          import fs from 'node:fs';
+          const pkg = JSON.parse(fs.readFileSync('packages/tokens/package.json', 'utf8'));
+          if (process.env.EVENT_NAME === 'push') {
+            const tag = (process.env.REF_NAME || '').replace(/^(tokens-)?v/, '');
+            if (tag !== pkg.version) {
+              console.error(`Tag "${process.env.REF_NAME}" (version "${tag}") does not match packages/tokens/package.json version "${pkg.version}".`);
+              process.exit(1);
+            }
+            console.log(`Tag ${process.env.REF_NAME} matches @superhypersource/tokens@${pkg.version}.`);
+          } else {
+            console.log(`Manual dispatch for @superhypersource/tokens@${pkg.version}.`);
+          }
+          NODE
+
+      - name: Verify package tarball exports
+        working-directory: packages/tokens
+        run: npm pack --dry-run
+
+      - name: Publish @superhypersource/tokens to GitHub Packages
+        working-directory: packages/tokens
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          DRY_RUN: ${{ inputs.dry-run }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$DRY_RUN" = "true" ]; then
+            npm publish --dry-run
+          else
+            npm publish
+          fi

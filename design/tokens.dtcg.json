@@ -1,177 +1,355 @@
 {
   "$schema": "https://tr.designtokens.org/format/",
-  "$description": "Canonical W3C DTCG design token specification for the superhypersource organization obsidian dark-mode design system.",
+  "$description": "Canonical W3C DTCG design token specification for the superhypersource organization, adopting the GitHub hairline grid-frame design language (dual Dark and Light themes, Mona Sans + Mona Sans Mono, GitHub Green CTA).",
   "$extensions": {
     "org.superhypersource.meta": {
       "name": "@superhypersource/tokens",
       "version": "1.0.0",
       "prefix": "shs",
+      "designLanguage": "GitHub (getdesign.md)",
+      "analyzedBy": "getdesign.md",
+      "designSpecLicense": "getdesign.md License — https://getdesign.md/license",
       "sourceLicense": "CC-BY-SA-4.0",
       "artifactLicense": "MIT"
+    },
+    "org.superhypersource.lightTheme": {
+      "color.surface.void": "#ffffff",
+      "color.surface.base": "#ffffff",
+      "color.surface.muted": "#f2f5f3",
+      "color.surface.card": "#ffffff",
+      "color.surface.elevated": "#f0f0f0",
+      "color.surface.overlay": "rgba(255, 255, 255, 0.9)",
+      "color.surface.glass": "rgba(249, 251, 249, 0.9)",
+      "color.text.primary": "#000000",
+      "color.text.onSurface": "#1f2328",
+      "color.text.secondary": "#58635b",
+      "color.text.muted": "#58635b",
+      "color.text.dim": "#58635b",
+      "color.text.inverse": "#ffffff",
+      "color.border.subtle": "#e4ebe6",
+      "color.border.default": "#d2d9d4",
+      "color.border.strong": "#b6bfb8",
+      "color.accent.primary": "#08872b",
+      "color.accent.onPrimary": "#ffffff",
+      "color.accent.primarySoft": "#ebf9f4",
+      "color.accent.onPrimarySoft": "#0d6731",
+      "color.accent.secondary": "#0d6731",
+      "color.accent.onSecondary": "#ffffff",
+      "color.accent.secondarySoft": "#ebf9f4",
+      "color.accent.onSecondarySoft": "#0d6731",
+      "color.accent.link": "#0055d5",
+      "color.status.success": "#08872b",
+      "color.status.onSuccess": "#ffffff",
+      "color.status.successSoft": "#ebf9f4",
+      "color.status.info": "#0055d5",
+      "color.status.onInfo": "#ffffff",
+      "color.status.infoSoft": "#deebf4"
     },
     "org.superhypersource.products": {
       "repostitch": {
         "name": "RepoStitch",
         "accent": {
-          "primary": "#8B5CF6",
-          "onPrimary": "#09090B",
-          "primarySoft": "#23005C",
-          "onPrimarySoft": "#E9DDFF",
-          "secondary": "#06B6D4",
-          "onSecondary": "#09090B",
-          "secondarySoft": "#003640",
-          "onSecondarySoft": "#ACEDFF",
-          "focus": "#8B5CF6"
+          "primary": "#08872b",
+          "onPrimary": "#ffffff",
+          "primarySoft": "#0d3024",
+          "onPrimarySoft": "#5fed83",
+          "secondary": "#5fed83",
+          "onSecondary": "#000000",
+          "secondarySoft": "#0d3024",
+          "onSecondarySoft": "#5fed83",
+          "focus": "#08872b"
         }
       },
       "hypergit": {
         "name": "HyperGit",
         "accent": {
-          "primary": "#22d3ee",
-          "onPrimary": "#09090B",
-          "primarySoft": "rgba(34, 211, 238, 0.13)",
-          "onPrimarySoft": "#cffafe",
-          "secondary": "#a78bfa",
-          "onSecondary": "#09090B",
-          "secondarySoft": "rgba(167, 139, 250, 0.13)",
-          "onSecondarySoft": "#ede9fe",
-          "focus": "#22d3ee"
+          "primary": "#08872b",
+          "onPrimary": "#ffffff",
+          "primarySoft": "#0d3024",
+          "onPrimarySoft": "#5fed83",
+          "secondary": "#5fed83",
+          "onSecondary": "#000000",
+          "secondarySoft": "#0d3024",
+          "onSecondarySoft": "#5fed83",
+          "focus": "#08872b"
         }
       },
       "super-cli": {
         "name": "Super CLI",
         "accent": {
-          "primary": "#10b981",
-          "onPrimary": "#09090B",
-          "primarySoft": "rgba(16, 185, 129, 0.12)",
-          "onPrimarySoft": "#d1fae5",
-          "secondary": "#22d3ee",
-          "onSecondary": "#09090B",
-          "secondarySoft": "rgba(34, 211, 238, 0.12)",
-          "onSecondarySoft": "#cffafe",
-          "focus": "#10b981"
+          "primary": "#08872b",
+          "onPrimary": "#ffffff",
+          "primarySoft": "#0d3024",
+          "onPrimarySoft": "#5fed83",
+          "secondary": "#5fed83",
+          "onSecondary": "#000000",
+          "secondarySoft": "#0d3024",
+          "onSecondarySoft": "#5fed83",
+          "focus": "#08872b"
         }
       },
       "devstack-box": {
         "name": "DevStack Box",
         "accent": {
-          "primary": "#38BDF8",
-          "onPrimary": "#09090B",
-          "primarySoft": "rgba(56, 189, 248, 0.16)",
-          "onPrimarySoft": "#e0f2fe",
-          "secondary": "#8B5CF6",
-          "onSecondary": "#09090B",
-          "secondarySoft": "rgba(139, 92, 246, 0.16)",
-          "onSecondarySoft": "#ede9fe",
-          "focus": "#38BDF8"
+          "primary": "#08872b",
+          "onPrimary": "#ffffff",
+          "primarySoft": "#0d3024",
+          "onPrimarySoft": "#5fed83",
+          "secondary": "#5fed83",
+          "onSecondary": "#000000",
+          "secondarySoft": "#0d3024",
+          "onSecondarySoft": "#5fed83",
+          "focus": "#08872b"
         }
       }
     }
   },
   "color": {
     "$type": "color",
+    "github": {
+      "primary": {
+        "$value": "#08872b",
+        "$description": "GitHub Green — primary CTA fill, stat numerals, eyebrow cursor"
+      },
+      "onPrimary": {
+        "$value": "#ffffff",
+        "$description": "High-contrast label text on primary green buttons"
+      },
+      "primaryDeep": {
+        "$value": "#0d6731",
+        "$description": "Light footer 2px top rule and pricing check icons"
+      },
+      "primaryBright": {
+        "$value": "#5fed83",
+        "$description": "Dark footer 2px top rule, dark icons/carets, dark eyebrow cursor"
+      },
+      "quoteGreen": {
+        "$value": "#23ea57",
+        "$description": "Highlighted opening of dark monospace testimonials"
+      },
+      "primaryWash": {
+        "$value": "#ebf9f4",
+        "$description": "Light icon and quote tile background wash"
+      },
+      "primaryWashDark": {
+        "$value": "#0d3024",
+        "$description": "Dark icon and quote tile background wash"
+      },
+      "link": {
+        "$value": "#0055d5",
+        "$description": "Light theme inline links and arrow-circle chevrons (never buttons)"
+      },
+      "linkDark": {
+        "$value": "#a2daff",
+        "$description": "Dark theme inline links and arrow-circle chevrons (never buttons)"
+      },
+      "infoWash": {
+        "$value": "#deebf4",
+        "$description": "Light informational callout background wash"
+      },
+      "canvas": {
+        "$value": "#ffffff",
+        "$description": "Light theme page canvas, header, and feature cells"
+      },
+      "surfaceSoft": {
+        "$value": "#f2f5f3",
+        "$description": "Light theme soft grey-green surface for tiers, banners, and footer"
+      },
+      "surfacePill": {
+        "$value": "#f9fbf9",
+        "$description": "Light theme eyebrow pill and pager control fill"
+      },
+      "gridLine": {
+        "$value": "#e7ebe9",
+        "$description": "Graph-paper grid line color on light soft bands"
+      },
+      "controlFill": {
+        "$value": "#f0f0f0",
+        "$description": "Light theme secondary button and form fill"
+      },
+      "controlFillSoft": {
+        "$value": "#e4e7e5",
+        "$description": "Light theme footer select control fill"
+      },
+      "controlFillTier": {
+        "$value": "#d6d8d6",
+        "$description": "Light theme secondary tier button fill"
+      },
+      "surfaceDark": {
+        "$value": "#000000",
+        "$description": "Dark theme pure black canvas and header"
+      },
+      "surfaceDarkRaised": {
+        "$value": "#0f1511",
+        "$description": "Dark theme raised surface for banners, panels, and footer"
+      },
+      "controlFillDark": {
+        "$value": "#1f1f1f",
+        "$description": "Dark theme secondary button and control fill"
+      },
+      "hairline": {
+        "$value": "#d2d9d4",
+        "$description": "Light theme 1px hairline border for buttons, tiers, and stat cells"
+      },
+      "hairlineSoft": {
+        "$value": "#e4ebe6",
+        "$description": "Light theme 1px soft hairline for grid-frame verticals and section rules"
+      },
+      "hairlineStrong": {
+        "$value": "#b6bfb8",
+        "$description": "Light theme emphasized 1px hairline for search inputs and arrow circles"
+      },
+      "hairlineDark": {
+        "$value": "#191f1b",
+        "$description": "Dark theme 1px hairline grid lines and dividers"
+      },
+      "hairlineDarkStrong": {
+        "$value": "#353d37",
+        "$description": "Dark theme emphasized 1px hairline for search inputs and arrow circles"
+      },
+      "ink": {
+        "$value": "#000000",
+        "$description": "Light theme primary ink for headlines, button labels, and nav links"
+      },
+      "inkBody": {
+        "$value": "#1f2328",
+        "$description": "Light theme default body and eyebrow text"
+      },
+      "inkMuted": {
+        "$value": "#58635b",
+        "$description": "Light theme muted descriptions, feature lists, and captions"
+      },
+      "inkInverse": {
+        "$value": "#ffffff",
+        "$description": "Dark theme primary headlines and links on black"
+      },
+      "inkInverseSoft": {
+        "$value": "#f0f6fc",
+        "$description": "Dark theme default body and eyebrow text"
+      },
+      "inkInverseMuted": {
+        "$value": "#a4aea6",
+        "$description": "Dark theme muted body copy and footer headings"
+      }
+    },
     "surface": {
       "void": {
-        "$value": "#09090B",
-        "$description": "Deepest obsidian canvas background"
+        "$value": "#000000",
+        "$description": "Pure black dark-theme canvas background (switches to #ffffff in light theme)"
       },
       "base": {
-        "$value": "#0F0F12",
+        "$value": "#000000",
         "$description": "Primary application pane background"
       },
       "muted": {
-        "$value": "#121215",
-        "$description": "Subtle recessed surface for inputs and wells"
+        "$value": "#0f1511",
+        "$description": "Recessed raised dark surface for inputs, wells, and soft bands"
       },
       "card": {
-        "$value": "#18181B",
-        "$description": "Standard obsidian card and panel surface"
+        "$value": "#0f1511",
+        "$description": "Standard raised panel and cell surface (flat hairline bordered, no drop shadow)"
       },
       "elevated": {
-        "$value": "#202026",
-        "$description": "Elevated interactive surface for controls, popovers, and hover states"
+        "$value": "#1f1f1f",
+        "$description": "Interactive control fill surface for secondary buttons and popovers"
       },
       "overlay": {
-        "$value": "rgba(9, 9, 11, 0.86)",
+        "$value": "rgba(0, 0, 0, 0.86)",
         "$description": "Translucent modal and backdrop overlay"
       },
       "glass": {
-        "$value": "rgba(24, 24, 27, 0.85)",
-        "$description": "Frosted glass panel surface"
+        "$value": "rgba(15, 21, 17, 0.88)",
+        "$description": "Translucent dark panel surface"
       }
     },
     "text": {
       "primary": {
-        "$value": "#FAFAFA",
-        "$description": "High-contrast primary foreground text on obsidian surfaces"
+        "$value": "#ffffff",
+        "$description": "High-contrast primary foreground text on dark surfaces (21:1 on #000000)"
       },
       "onSurface": {
-        "$value": "#F4F4F5",
-        "$description": "Primary foreground text on card surfaces"
+        "$value": "#f0f6fc",
+        "$description": "Primary foreground text on raised card surfaces (16.99:1 on #0f1511)"
       },
       "secondary": {
-        "$value": "#A1A1AA",
-        "$description": "Secondary supporting text and labels"
+        "$value": "#a4aea6",
+        "$description": "Secondary supporting text and labels (9.18:1 on #000000, 8.09:1 on #0f1511)"
       },
       "muted": {
-        "$value": "#71717A",
-        "$description": "Muted metadata and helper copy"
+        "$value": "#8b968e",
+        "$description": "Muted metadata and helper copy (WCAG 2.2 AA >= 5.38:1 across all dark surfaces)"
       },
       "dim": {
-        "$value": "#52525B",
-        "$description": "Low-emphasis disabled or placeholder text"
+        "$value": "#7d8980",
+        "$description": "Low-emphasis placeholder text (WCAG 2.2 AA >= 4.52:1 across all dark surfaces)"
       },
       "inverse": {
-        "$value": "#09090B",
-        "$description": "Dark text rendered on bright accent fills"
+        "$value": "#000000",
+        "$description": "Dark ink rendered on bright fills"
       }
     },
     "border": {
       "subtle": {
-        "$value": "#27272A",
-        "$description": "Hairline 1px obsidian divider and card border"
+        "$value": "#191f1b",
+        "$description": "Hairline 1px grid-frame divider on dark surfaces"
       },
       "default": {
-        "$value": "#27272A",
-        "$description": "Default structural border"
+        "$value": "#191f1b",
+        "$description": "Default 1px structural hairline border"
       },
       "strong": {
-        "$value": "#3F3F46",
-        "$description": "Emphasized border for interactive controls and hover states"
+        "$value": "#353d37",
+        "$description": "Emphasized 1px hairline border for interactive controls, search inputs, and arrow circles"
       }
     },
     "accent": {
       "primary": {
-        "$value": "#8B5CF6",
-        "$description": "Default organization primary accent (overridden per product)"
+        "$value": "#08872b",
+        "$description": "GitHub Green primary CTA and statistic accent (4.66:1 with #ffffff)"
       },
       "onPrimary": {
-        "$value": "#09090B",
-        "$description": "Foreground text on primary accent"
+        "$value": "#ffffff",
+        "$description": "Foreground text on primary green CTA"
+      },
+      "primaryDeep": {
+        "$value": "#0d6731",
+        "$description": "Deep green for light footer 2px top rule and check icons"
+      },
+      "primaryBright": {
+        "$value": "#5fed83",
+        "$description": "Bright green for dark footer 2px top rule, icons, carets, and eyebrow cursor"
+      },
+      "quoteGreen": {
+        "$value": "#23ea57",
+        "$description": "Bright green highlight for dark monospace quotes"
       },
       "primarySoft": {
-        "$value": "#23005C",
-        "$description": "Soft tinted background for primary active states"
+        "$value": "#0d3024",
+        "$description": "Soft dark green wash for icon tiles and active states"
       },
       "onPrimarySoft": {
-        "$value": "#E9DDFF",
-        "$description": "Foreground text on soft primary surface"
+        "$value": "#5fed83",
+        "$description": "Foreground glyph and text on dark primary wash (9.50:1 on #0d3024)"
       },
       "secondary": {
-        "$value": "#06B6D4",
-        "$description": "Default secondary accent (overridden per product)"
+        "$value": "#5fed83",
+        "$description": "Bright green secondary accent on dark surfaces"
       },
       "onSecondary": {
-        "$value": "#09090B",
-        "$description": "Foreground text on secondary accent"
+        "$value": "#000000",
+        "$description": "Foreground text on bright green fill (13.93:1 on #5fed83)"
       },
       "secondarySoft": {
-        "$value": "#003640",
+        "$value": "#0d3024",
         "$description": "Soft tinted background for secondary active states"
       },
       "onSecondarySoft": {
-        "$value": "#ACEDFF",
+        "$value": "#5fed83",
         "$description": "Foreground text on soft secondary surface"
+      },
+      "link": {
+        "$value": "#a2daff",
+        "$description": "Inline link and arrow-circle chevron color on dark surfaces (never buttons)"
       },
       "focus": {
         "$value": "{color.accent.primary}",
@@ -180,15 +358,15 @@
     },
     "status": {
       "success": {
-        "$value": "#22C55E",
-        "$description": "Positive status, passing checks, healthy state"
+        "$value": "#08872b",
+        "$description": "Positive status, passing checks, healthy state (GitHub Green)"
       },
       "onSuccess": {
-        "$value": "#09090B",
-        "$description": "Foreground text on success fill"
+        "$value": "#ffffff",
+        "$description": "Foreground text on success fill (4.66:1)"
       },
       "successSoft": {
-        "$value": "rgba(34, 197, 94, 0.12)",
+        "$value": "#0d3024",
         "$description": "Subtle tinted background for success banners and badges"
       },
       "warning": {
@@ -196,11 +374,11 @@
         "$description": "Warning status, caution indicators, star badges"
       },
       "onWarning": {
-        "$value": "#09090B",
-        "$description": "Foreground text on warning fill"
+        "$value": "#000000",
+        "$description": "Foreground text on warning fill (9.78:1)"
       },
       "warningSoft": {
-        "$value": "rgba(245, 158, 11, 0.12)",
+        "$value": "rgba(245, 158, 11, 0.14)",
         "$description": "Subtle tinted background for warning banners"
       },
       "error": {
@@ -208,32 +386,40 @@
         "$description": "Error, destructive, and alert status"
       },
       "onError": {
-        "$value": "#1C1C1C",
-        "$description": "Foreground text on error fill"
+        "$value": "#000000",
+        "$description": "Foreground text on error fill (5.58:1)"
       },
       "errorSoft": {
-        "$value": "rgba(239, 68, 68, 0.12)",
+        "$value": "rgba(239, 68, 68, 0.14)",
         "$description": "Subtle tinted background for error alerts"
       },
       "info": {
-        "$value": "#06B6D4",
-        "$description": "Informational status and telemetry highlights"
+        "$value": "#a2daff",
+        "$description": "Informational status and telemetry highlights (link-dark on dark, link on light)"
+      },
+      "onInfo": {
+        "$value": "#000000",
+        "$description": "Foreground text on info fill (14.01:1)"
       },
       "infoSoft": {
-        "$value": "rgba(6, 182, 212, 0.12)",
+        "$value": "rgba(162, 218, 255, 0.14)",
         "$description": "Subtle tinted background for informational callouts"
       }
     }
   },
   "spacing": {
     "$type": "dimension",
-    "xs": {
+    "xxs": {
       "$value": "4px",
-      "$description": "Compact chip and badge interior spacing"
+      "$description": "Extra-extra-small spacing inside forms and compact controls"
     },
-    "sm": {
+    "xs": {
       "$value": "8px",
       "$description": "Base 8px grid unit"
+    },
+    "sm": {
+      "$value": "12px",
+      "$description": "Compact spacing between controls"
     },
     "md": {
       "$value": "16px",
@@ -241,15 +427,19 @@
     },
     "lg": {
       "$value": "24px",
-      "$description": "Large section and page margin spacing"
+      "$description": "Standard cell padding and page margin"
     },
     "xl": {
       "$value": "32px",
-      "$description": "Extra-large layout gutter"
+      "$description": "Card and add-on padding"
+    },
+    "xxl": {
+      "$value": "64px",
+      "$description": "Feature-cell and CTA banner padding"
     },
     "section": {
-      "$value": "64px",
-      "$description": "Vertical rhythm between top-level sections"
+      "$value": "96px",
+      "$description": "Vertical rhythm between top-level sections and dark banners"
     },
     "pageMargin": {
       "$value": "24px",
@@ -258,76 +448,151 @@
   },
   "radius": {
     "$type": "dimension",
+    "none": {
+      "$value": "0px",
+      "$description": "Square corners for grid-frame cells, pricing tiers, and graph-paper bands"
+    },
     "xs": {
-      "$value": "3px",
-      "$description": "Extra-small radius for dense code badges and SHA pills"
+      "$value": "4px",
+      "$description": "Extra-small radius for keyboard hint chips and dense code badges"
     },
     "sm": {
       "$value": "6px",
-      "$description": "Small radius for badges, compact chips, and inputs"
+      "$description": "Small control radius matching buttons, inputs, and selects"
     },
     "default": {
-      "$value": "8px",
-      "$description": "Default radius for buttons and standard cards"
+      "$value": "6px",
+      "$description": "Default control radius for buttons, search fields, and selects"
     },
     "md": {
-      "$value": "12px",
-      "$description": "Medium radius for input bars and feature cards"
+      "$value": "6px",
+      "$description": "Medium control radius for buttons, inputs, and selects"
     },
     "lg": {
-      "$value": "16px",
-      "$description": "Large radius for framed preview windows and modals"
+      "$value": "8px",
+      "$description": "Large radius for email forms, add-on cards, and dark feature cards"
     },
     "xl": {
-      "$value": "20px",
-      "$description": "Extra-large radius for hero containers"
+      "$value": "12px",
+      "$description": "Extra-large radius for icon tiles and quote tiles"
+    },
+    "xxl": {
+      "$value": "24px",
+      "$description": "Header navigation menu trigger pill radius"
     },
     "full": {
       "$value": "9999px",
-      "$description": "Full pill radius for status badges and indicators"
+      "$description": "Full pill radius for eyebrow pills, arrow circles, pagers, and avatars"
+    }
+  },
+  "elevation": {
+    "shadow": {
+      "$type": "shadow",
+      "none": {
+        "$value": "none",
+        "$description": "Flat hairline elevation — no drop shadows on cards, cells, or tiers"
+      }
+    },
+    "borderWidth": {
+      "$type": "dimension",
+      "hairline": {
+        "$value": "1px",
+        "$description": "1px hairline grid-frame and cell border"
+      },
+      "accentRule": {
+        "$value": "2px",
+        "$description": "2px green top rule on light and dark footers"
+      }
     }
   },
   "typography": {
     "fontFamily": {
       "$type": "fontFamily",
       "sans": {
-        "$value": ["Inter", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "sans-serif"],
-        "$description": "Primary geometric UI sans-serif font stack"
+        "$value": ["Mona Sans", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "sans-serif"],
+        "$description": "Mona Sans variable grotesque for display, headings, body, and buttons"
       },
       "mono": {
-        "$value": ["JetBrains Mono", "ui-monospace", "SFMono-Regular", "Menlo", "Consolas", "monospace"],
-        "$description": "Technical monospace font stack for code, SHAs, CLI commands, and telemetry"
+        "$value": ["Mona Sans Mono", "JetBrains Mono", "IBM Plex Mono", "ui-monospace", "SFMono-Regular", "Menlo", "Consolas", "monospace"],
+        "$description": "Mona Sans Mono (with JetBrains Mono / IBM Plex Mono fallback) for stats, uppercase eyebrows, labels, legal text, and code/quotes"
+      }
+    },
+    "fontWeight": {
+      "$type": "fontWeight",
+      "regular": {
+        "$value": 400,
+        "$description": "Regular weight for body copy, stats, nav links, and section headings"
+      },
+      "quoteMono": {
+        "$value": 425,
+        "$description": "Variable mono weight for dark testimonial quotes"
+      },
+      "display": {
+        "$value": 440,
+        "$description": "Light-regular variable display weight for hero headlines"
+      },
+      "heading": {
+        "$value": 460,
+        "$description": "Variable heading weight for xl and lg headings"
+      },
+      "subheading": {
+        "$value": 480,
+        "$description": "Variable subheading weight for md/sm headings, quotes, and mono labels"
+      },
+      "medium": {
+        "$value": 500,
+        "$description": "Medium weight for buttons, table group headers, and mono captions"
+      },
+      "strong": {
+        "$value": 550,
+        "$description": "Strongest emphasis weight in Mona Sans (never heavier than 600)"
       }
     },
     "fontSize": {
       "$type": "dimension",
       "xs": {
         "$value": "12px",
-        "$description": "Mono small and compact captions"
+        "$description": "Caption mono and legal text"
       },
       "sm": {
-        "$value": "13px",
-        "$description": "Dense UI labels and mono medium"
+        "$value": "14px",
+        "$description": "Compact buttons, nav links, body-sm, eyebrow-mono, and label-mono"
       },
       "md": {
         "$value": "14px",
-        "$description": "Standard label and button text"
+        "$description": "Standard UI label and compact button text"
       },
       "base": {
-        "$value": "15px",
-        "$description": "Body copy"
+        "$value": "16px",
+        "$description": "Body copy, body-strong, and primary button text"
       },
       "lg": {
         "$value": "18px",
-        "$description": "Section title and lead body copy"
+        "$description": "Lead body copy and section intros"
+      },
+      "headingXs": {
+        "$value": "20px",
+        "$description": "Feature-panel titles, FAQ questions, and table groups"
       },
       "xl": {
-        "$value": "24px",
-        "$description": "Medium headline"
+        "$value": "22px",
+        "$description": "Small headings and customer story titles"
+      },
+      "headingMd": {
+        "$value": "28px",
+        "$description": "Medium headings, plan names, prices, and stat-md numerals"
+      },
+      "quote": {
+        "$value": "32px",
+        "$description": "Large testimonial quotes (sans and mono)"
       },
       "2xl": {
-        "$value": "36px",
-        "$description": "Large headline"
+        "$value": "34px",
+        "$description": "Large headings and stat-lg numerals"
+      },
+      "headingXl": {
+        "$value": "40px",
+        "$description": "Extra-large section headings and dark CTA banner titles"
       },
       "3xl": {
         "$value": "56px",

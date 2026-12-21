@@ -106,3 +106,11 @@
   --shs-z-index-toast: 70;
   --shs-z-index-tooltip: 60;
 }
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --shs-motion-duration-state-change: 0ms;
+    --shs-motion-duration-surface-enter: 0ms;
+    --shs-motion-duration-surface-exit: 0ms;
+  }
+}

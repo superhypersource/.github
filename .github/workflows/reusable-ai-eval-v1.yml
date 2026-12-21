@@ -1,0 +1,189 @@
+name: Reusable AI Evaluation Gate (v1)
+
+on:
+  workflow_call:
+    inputs:
+      node-version:
+        description: Node.js version to install
+        required: false
+        type: string
+        default: '22'
+      install-command:
+        description: Dependency installation command (leave empty for zero-dependency repos)
+        required: false
+        type: string
+        default: 'npm ci'
+      cache-npm:
+        description: Enable npm cache in actions/setup-node
+        required: false
+        type: boolean
+        default: true
+      eval-command:
+        description: Deterministic golden dataset evaluation command (runs on every PR without secrets)
+        required: false
+        type: string
+        default: 'npm run eval:ai'
+      live-eval-command:
+        description: Optional live-provider evaluation command (runs on scheduled main runs when secrets exist)
+        required: false
+        type: string
+        default: ''
+      scorecard-path:
+        description: Path to machine-readable JSON evaluation scorecard produced by eval-command
+        required: false
+        type: string
+        default: 'eval-scorecard.json'
+      eval-mode:
+        description: Evaluation mode ('replay' for deterministic PR checks, 'live' for scheduled live checks)
+        required: false
+        type: string
+        default: 'replay'
+      upload-scorecard-artifact:
+        description: Whether to upload the JSON scorecard as a workflow artifact
+        required: false
+        type: boolean
+        default: true
+    secrets:
+      GEMINI_API_KEY:
+        description: Optional Gemini API key for scheduled live-provider evaluations on main
+        required: false
+      OPENROUTER_API_KEY:
+        description: Optional OpenRouter API key for scheduled live-provider evaluations on main
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  deterministic-eval:
+    name: AI Golden Dataset Eval (Replay)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Validate workflow inputs
+        env:
+          EVAL_MODE: ${{ inputs.eval-mode }}
+          EVAL_COMMAND: ${{ inputs.eval-command }}
+        run: |
+          set -euo pipefail
+          case "$EVAL_MODE" in
+            replay|live) ;;
+            *)
+              echo "::error::Invalid eval-mode '$EVAL_MODE'. Expected 'replay' or 'live'."
+              exit 1
+              ;;
+          esac
+          if [ -z "$EVAL_COMMAND" ]; then
+            echo "::error::eval-command must not be empty."
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ inputs.node-version }}
+          cache: ${{ inputs.cache-npm && 'npm' || '' }}
+
+      - name: Install dependencies
+        if: ${{ inputs.install-command != '' }}
+        env:
+          COMMAND: ${{ inputs.install-command }}
+        run: bash -euo pipefail -c "$COMMAND"
+
+      - name: Run deterministic AI evaluations
+        env:
+          AI_EVAL_MODE: replay
+          AI_EVAL_SCORECARD_PATH: ${{ inputs.scorecard-path }}
+          COMMAND: ${{ inputs.eval-command }}
+        run: bash -euo pipefail -c "$COMMAND"
+
+      - name: Publish evaluation scorecard summary
+        if: always()
+        env:
+          SCORECARD_PATH: ${{ inputs.scorecard-path }}
+        run: |
+          set -euo pipefail
+          if [ -f "$SCORECARD_PATH" ]; then
+            node -e '
+              const fs = require("node:fs");
+              const p = process.env.SCORECARD_PATH;
+              const data = JSON.parse(fs.readFileSync(p, "utf8"));
+              const lines = [
+                "### AI Evaluation Scorecard",
+                "",
+                `- **Suite:** \`${data.suite || "unknown"}\``,
+                `- **Dataset Version:** \`${data.datasetVersion || "v1"}\``,
+                `- **Mode:** \`${data.mode || "replay"}\``,
+                `- **Status:** ${data.passed ? "PASS" : "FAIL"}`,
+              ];
+              if (data.metrics && typeof data.metrics === "object") {
+                lines.push("", "| Metric | Value |", "| --- | --- |");
+                for (const [k, v] of Object.entries(data.metrics)) {
+                  lines.push(`| \`${k}\` | \`${v}\` |`);
+                }
+              }
+              if (process.env.GITHUB_STEP_SUMMARY) {
+                fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
+              }
+              console.log(lines.join("\n"));
+            '
+          else
+            echo "::warning::Scorecard file not found at $SCORECARD_PATH"
+          fi
+
+      - name: Upload scorecard artifact
+        if: ${{ always() && inputs.upload-scorecard-artifact }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ai-eval-scorecard
+          path: ${{ inputs.scorecard-path }}
+          retention-days: 14
+          if-no-files-found: warn
+
+  live-eval:
+    name: AI Live-Provider Eval (Scheduled Main)
+    if: ${{ (inputs.eval-mode == 'live' || github.event_name == 'schedule') && inputs.live-eval-command != '' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ inputs.node-version }}
+          cache: ${{ inputs.cache-npm && 'npm' || '' }}
+
+      - name: Install dependencies
+        if: ${{ inputs.install-command != '' }}
+        env:
+          COMMAND: ${{ inputs.install-command }}
+        run: bash -euo pipefail -c "$COMMAND"
+
+      - name: Run live-provider evaluations when secrets are configured
+        env:
+          AI_EVAL_MODE: live
+          AI_EVAL_SCORECARD_PATH: live-${{ inputs.scorecard-path }}
+          COMMAND: ${{ inputs.live-eval-command }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GEMINI_API_KEY:-}" ] && [ -z "${OPENROUTER_API_KEY:-}" ]; then
+            echo "::notice::Skipping live-provider AI evals because neither GEMINI_API_KEY nor OPENROUTER_API_KEY is configured."
+            exit 0
+          fi
+          bash -euo pipefail -c "$COMMAND"
+
+      - name: Upload live scorecard artifact
+        if: ${{ always() && inputs.upload-scorecard-artifact }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ai-eval-scorecard-live
+          path: live-${{ inputs.scorecard-path }}
+          retention-days: 14
+          if-no-files-found: ignore

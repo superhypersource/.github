@@ -8,7 +8,7 @@ This repository defines the public GitHub organization profile, Manifesto, and s
 - `MANIFESTO.md` — Canonical Super & Hyper Open-Source rules (MIT/AGPLv3 code, CC-BY-SA 4.0 `/design`, `AGENTS.md` everywhere, zero secrets).
 - `SECURITY.md` — Organization-wide vulnerability reporting policy and Manifesto Section 6 security standards.
 - `design/` — Open-format SVG / Penpot brand assets and canonical W3C DTCG tokens (CC-BY-SA 4.0).
-- `.github/workflows/` — Versioned reusable GitHub Actions workflows (`reusable-node-ci-v1.yml`, `reusable-security-hygiene-v1.yml`, `reusable-codeql-v1.yml`, `reusable-release-v1.yml`, `reusable-conflict-triage.yml`) plus hub `ci.yml`, `codeql.yml`, and `branch-cleanup.yml`.
+- `.github/workflows/` — Versioned reusable GitHub Actions workflows (`reusable-node-ci-v1.yml`, `reusable-ai-eval-v1.yml`, `reusable-security-hygiene-v1.yml`, `reusable-codeql-v1.yml`, `reusable-release-v1.yml`, `reusable-conflict-triage.yml`) plus hub `ci.yml`, `codeql.yml`, and `branch-cleanup.yml`.
 - `.github/dependabot.yml` — Automated monthly GitHub Actions dependency updates.
 - `LICENSE` — Repository licensing (MIT for templates/docs, CC-BY-SA 4.0 for `/design`).
 
@@ -41,6 +41,9 @@ Downstream repositories call versioned workflows from `.github/workflows/`:
 
 - **`reusable-node-ci-v1.yml`** — Shared Node/TypeScript (and optional Rust) CI pipeline.
   - Inputs: `node-version` (default `'22'`), `install-command` (default `'npm ci'`), `cache-npm` (default `true`), `typecheck-command` (default `''`), `test-command` (default `'npm test'`), `build-command` (default `''`), `extra-verify-command` (default `''`), `upload-dist-artifact` (default `false`), `dist-path` (default `'dist'`), `run-rust-tests` (default `false`), `rust-working-directory` (default `'rust'`).
+- **`reusable-ai-eval-v1.yml`** — Shared deterministic golden-dataset AI evaluation gate with optional scheduled live-provider checks on `main`.
+  - Inputs: `node-version` (default `'22'`), `install-command` (default `'npm ci'`), `cache-npm` (default `true`), `eval-command` (default `'npm run eval:ai'`), `live-eval-command` (default `''`), `scorecard-path` (default `'eval-scorecard.json'`), `eval-mode` (`replay|live`, default `'replay'`), `upload-scorecard-artifact` (default `true`).
+  - Optional secrets: `GEMINI_API_KEY`, `OPENROUTER_API_KEY` (never required on pull requests).
 - **`reusable-security-hygiene-v1.yml`** — Gitleaks secret scan, tracked `.env` file check (allowing `.env.example`, `.env.sample`, `.env.template`), personal machine path check, reusable workflow reference validation, optional `npm audit --omit=optional`, Manifesto (`super doctor` + `super scan`) gates, and `hypergit secret-check`.
   - Inputs: `run-npm-audit` (default `false`), `npm-audit-level` (`low|moderate|high|critical`, default `'critical'`), `node-version` (default `'22'`), `working-directory` (default `'.'`), `validate-workflow-refs` (default `true`), `run-manifesto-check` (default `true`), `run-secret-check` (default `true`), `super-cli-ref` (default `'main'`), `hypergit-ref` (default `'main'`).
 - **`reusable-codeql-v1.yml`** — Shared CodeQL static analysis workflow with job-scoped `security-events: write`.
